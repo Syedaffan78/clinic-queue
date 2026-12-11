@@ -201,7 +201,7 @@ body{
 
 const CONFIG = {
   appsScriptUrl: 'https://script.google.com/macros/s/AKfycbwZcmBZ5oXE43DT1qlLhZtsn_ksjp8PmjmnIxeGPeeuDGVixhdEog7KyrX1bOoFmWOcWg/exec',
-  pollMs: 25000,
+  pollMs: 15000,
 };
 
 const $ = id => document.getElementById(id);
@@ -218,12 +218,6 @@ const params = new URLSearchParams(location.search);
 const patientId = (params.get('id') || '').trim();
 
 const pad3 = n => String(n).padStart(3, '0');
-
-function flash(node) {
-  node.classList.remove('flash');
-  void node.offsetWidth;
-  node.classList.add('flash');
-}
 
 function clockTime(ts) {
   const d = new Date(ts);
@@ -259,6 +253,7 @@ const T = {
     noLink: '<b>Open the link your clinic sent you.</b> Your token is in that link.',
     notInQueue: '<b>This token is not in today\'s queue.</b> Ask at the reception desk.',
     updated: 'Updated ', live: 'live', reconnecting: 'reconnecting', connecting: 'connecting',
+    ago: function (s) { return s < 60 ? s + 's ago' : Math.floor(s / 60) + 'm ago'; },
     noToken: 'No token in this link', notConnected: 'Not connected · retrying'
   },
   kn: {
@@ -288,6 +283,7 @@ const T = {
     noLink: '<b>ನಿಮ್ಮ ಕ್ಲಿನಿಕ್ ಕಳುಹಿಸಿದ ಲಿಂಕ್ ತೆರೆಯಿರಿ.</b> ನಿಮ್ಮ ಟೋಕನ್ ಆ ಲಿಂಕ್‌ನಲ್ಲಿದೆ.',
     notInQueue: '<b>ಈ ಟೋಕನ್ ಇಂದಿನ ಸರದಿಯಲ್ಲಿ ಇಲ್ಲ.</b> ಸ್ವಾಗತ ಕೌಂಟರ್‌ನಲ್ಲಿ ಕೇಳಿ.',
     updated: 'ಬದಲಾಗಿದೆ ', live: 'ಲೈವ್', reconnecting: 'ಮತ್ತೆ ಸಂಪರ್ಕಿಸುತ್ತಿದೆ', connecting: 'ಸಂಪರ್ಕಿಸುತ್ತಿದೆ',
+    ago: function (s) { return s < 60 ? s + ' ಸೆ ಹಿಂದೆ' : Math.floor(s / 60) + ' ನಿ ಹಿಂದೆ'; },
     noToken: 'ಈ ಲಿಂಕ್‌ನಲ್ಲಿ ಟೋಕನ್ ಇಲ್ಲ', notConnected: 'ಸಂಪರ್ಕವಿಲ್ಲ · ಮತ್ತೆ ಪ್ರಯತ್ನಿಸುತ್ತಿದೆ'
   }
 };
@@ -327,7 +323,6 @@ function paint(d) {
   const hasServing = d.servingToken !== null && d.servingToken !== undefined;
   el.nowToken.textContent = hasServing ? pad3(d.servingToken) : '—';
   el.nowToken.classList.toggle('dim', !hasServing);
-  if (lastNow !== null && hasServing && lastNow !== d.servingToken) flash(el.nowToken);
   lastNow = d.servingToken;
 
   el.nowSub.textContent = hasServing
@@ -410,6 +405,14 @@ function setLive(ok) {
   el.liveText.textContent = ok === true ? t().live : (ok === false ? t().reconnecting : t().connecting);
 }
 
+let lastOk = 0;
+function paintUpdated() {
+  if (!lastOk) return;
+  const secs = Math.max(0, Math.round((Date.now() - lastOk) / 1000));
+  el.updated.textContent = t().updated + clockTime(lastOk)
+    + (secs >= 5 ? '  ·  ' + t().ago(secs) : '');
+}
+
 async function load() {
   if (!patientId) {
     setLive(null);
@@ -429,9 +432,11 @@ async function load() {
     }
     paint(d);
     setLive(true);
-    el.updated.textContent = t().updated + clockTime(d.at || Date.now());
+    lastOk = Date.now();
+    paintUpdated();
   } catch (err) {
     setLive(false);
+    lastOk = 0;
     el.updated.textContent = t().notConnected;
   }
 }
@@ -449,9 +454,25 @@ document.getElementById('langs').addEventListener('click', e => {
 /* the patient's own language comes from the Sheet; the switch overrides it */
 try { lang = localStorage.getItem('clinic.lang') || 'en'; } catch (err) {}
 applyLang();
-load();
-setInterval(load, CONFIG.pollMs);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+
+/* Asks the clinic again every 15 seconds while this page is on screen.
+   Nothing is asked while the page is hidden, so a phone in a pocket costs nothing.
+   The numbers are redrawn in place: no reload, no flash. */
+let pollTimer = null;
+function stopPoll() {
+  if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+}
+function schedulePoll(ms) {
+  stopPoll();
+  if (document.hidden) return;
+  pollTimer = setTimeout(async () => { await load(); schedulePoll(CONFIG.pollMs); }, ms);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { stopPoll(); return; }
+  load().then(() => schedulePoll(CONFIG.pollMs));
+});
+setInterval(() => { if (!document.hidden) paintUpdated(); }, 1000);
+load().then(() => schedulePoll(CONFIG.pollMs));
 </script>
 </body>
 </html>
