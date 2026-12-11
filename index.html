@@ -623,6 +623,36 @@ input{font-family:inherit}
 }
 .row .row-wa:active{transform:scale(.94);background:var(--blue-soft);color:var(--blue-deep)}
 .row .row-wa svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.row .row-ns{
+  flex:0 0 auto;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:34px;
+  height:34px;
+  margin:-6px -2px -6px 0;
+  border-radius:10px;
+  color:#A9BCC7;
+  transition:background .16s var(--ease), color .16s var(--ease), transform .16s var(--ease);
+}
+.row .row-ns:active{transform:scale(.94);background:#FBF1EF;color:#B4574A}
+.row .row-ns svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.row.noshow{opacity:.7}
+.row.noshow .name{color:var(--ink-soft)}
+.row.noshow .wait{color:#B4574A}
+.row .back{
+  flex:0 0 auto;
+  height:32px;
+  padding:0 12px;
+  border-radius:999px;
+  font:inherit;
+  font-size:12.5px;
+  font-weight:600;
+  color:var(--blue-deep);
+  background:#EDF5FA;
+  border:1px solid #DDEBF4;
+}
+.row .back:active{transform:scale(.96)}
 .btn-wa{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin:0 0 10px}
 .btn-wa svg{width:18px;height:18px;stroke:var(--blue-deep);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 /* ---------- pin gate ---------- */
@@ -843,6 +873,16 @@ function nextCall(s) {
   next.calledAt = now;
   n.servingId = next.id;
   n.seenToday += 1;
+  return n;
+}
+
+/* Not come: out of the waiting line, token kept, row kept. */
+function nextNoShow(s, id, on) {
+  const n = clone(s);
+  n.patients = n.patients.map(p => p.id === id
+    ? Object.assign({}, p, { status: on ? 'noshow' : 'waiting' })
+    : p);
+  if (on && n.servingId === id) n.servingId = null;
   return n;
 }
 
@@ -1151,6 +1191,9 @@ function render() {
         '<span class="chip">' + pad3(p.token) + '</span>' +
         '<span class="name"></span>' +
         '<span class="wait">' + waited(p.addedAt) + '</span>' +
+        '<button class="row-ns" type="button" aria-label="Mark not come" title="Mark not come">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.3 3.1-5.4 7-5.4 1.2 0 2.4.2 3.3.65"/><path d="M16.2 15.8l4 4M20.2 15.8l-4 4"/></svg>' +
+        '</button>' +
         '<button class="row-wa" type="button" aria-label="Send token on WhatsApp" title="Send token on WhatsApp">' +
           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10.5 13.5"/><path d="M21 3 14.5 21l-4-7.5L3 9.5 21 3z"/></svg>' +
         '</button>' +
@@ -1162,10 +1205,34 @@ function render() {
         const live = state.patients.find(x => x.token === p.token);
         sendOnWhatsApp(live || p);
       });
+      li.querySelector('.row-ns').addEventListener('click', () => {
+        const live = state.patients.find(x => x.token === p.token) || p;
+        commit('setNoShow', { id: live.id, value: true }, s => nextNoShow(s, live.id, true));
+        toast(pad3(p.token) + ' marked not come');
+      });
       li.querySelector('.row-del').addEventListener('click', () => askRemove(li, p));
       el.list.appendChild(li);
     });
   }
+
+  /* the ones who did not turn up: still here, still their number */
+  const gone = state.patients.filter(p => p.status === 'noshow').sort(byToken);
+  gone.forEach(p => {
+    const li = document.createElement('li');
+    li.className = 'row noshow';
+    li.innerHTML =
+      '<span class="chip">' + pad3(p.token) + '</span>' +
+      '<span class="name"></span>' +
+      '<span class="wait">not come</span>' +
+      '<button class="back" type="button">Bring back</button>';
+    li.querySelector('.name').textContent = p.name;
+    li.querySelector('.back').addEventListener('click', () => {
+      const live = state.patients.find(x => x.token === p.token) || p;
+      commit('setNoShow', { id: live.id, value: false }, s => nextNoShow(s, live.id, false));
+      toast(pad3(p.token) + ' back in the queue');
+    });
+    el.list.appendChild(li);
+  });
 
   const fuOn = canFollowUp() && !!serving;
   el.fu.hidden = !fuOn;
