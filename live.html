@@ -67,6 +67,14 @@ body{
 .live.off{color:#9C6B4A}
 .live.off .dot{background:#C98A5E}
 
+.langs{display:flex;gap:4px;margin-left:auto;margin-right:8px;padding-top:1px}
+.langs button{
+  font:inherit;font-size:11.5px;font-weight:600;
+  padding:5px 9px;border-radius:999px;
+  background:#fff;border:1px solid var(--line);color:var(--ink-soft);
+}
+.langs button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+
 .card{
   background:var(--surface);
   border:1px solid var(--line);
@@ -108,10 +116,13 @@ body{
 .pill .d{width:8px;height:8px;border-radius:50%;background:#B4C6D0}
 .pill.in{background:var(--sage);color:var(--sage-ink)}
 .pill.in .d{background:#4E9A6E;box-shadow:0 0 0 3px rgba(78,154,110,.18)}
-.pill.away{background:#FBF0E6;color:#8A5A2B}
-.pill.away .d{background:#C08040;box-shadow:0 0 0 3px rgba(192,128,64,.18)}
-.pill.done{background:#EEF2F5;color:#5F7180}
-.pill.done .d{background:#93A6B2}
+.pill.away{background:#FBECEA;color:#9E3B2E}
+.pill.away .d{background:#C0503F;box-shadow:0 0 0 3px rgba(192,80,63,.16)}
+.pill.done{background:#FBECEA;color:#9E3B2E}
+.pill.done .d{background:#C0503F}
+.you.turn{background:#EAF6EE;border-color:#BFE0CB;box-shadow:0 2px 4px rgba(47,107,71,.08), 0 14px 28px -18px rgba(47,107,71,.35)}
+.you.turn .ahead{color:#2F6B47}
+.you.turn .wait{color:#3F6B54}
 .docnote{margin:0;flex:1 1 150px;min-width:0;font-size:12.5px;color:var(--ink-faint);line-height:1.45}
 
 .note{
@@ -134,20 +145,24 @@ body{
 
   <header class="top">
     <div>
-      <h1>OPD queue</h1>
-      <p class="sub">Live · updates by itself</p>
+      <h1 id="title">OPD queue</h1>
+      <p class="sub" id="sub">Live · updates by itself</p>
+    </div>
+    <div class="langs" id="langs">
+      <button type="button" data-lang="en" class="on">EN</button>
+      <button type="button" data-lang="kn">ಕನ್ನಡ</button>
     </div>
     <div class="live" id="live"><span class="dot"></span><span id="liveText">connecting</span></div>
   </header>
 
   <section class="card now">
-    <div class="eyebrow">In OPD right now</div>
+    <div class="eyebrow" id="ebNow">In OPD right now</div>
     <div class="big dim" id="nowToken">—</div>
     <p class="nowsub" id="nowSub">Getting today's queue…</p>
   </section>
 
   <section class="card you" id="youCard">
-    <div class="eyebrow">Your token</div>
+    <div class="eyebrow" id="ebMine">Your token</div>
     <div class="big" id="myToken">—</div>
     <p class="ahead" id="aheadLine">—</p>
     <p class="wait" id="waitLine"></p>
@@ -162,7 +177,7 @@ body{
 
   <p class="foot">
     <span id="updated">—</span>
-    <span>Read only</span>
+    <span id="readonly">Read only</span>
   </p>
 
 </main>
@@ -187,6 +202,7 @@ const CONFIG = {
 
 const $ = id => document.getElementById(id);
 const el = {
+  title: $('title'), sub: $('sub'), ebNow: $('ebNow'), ebMine: $('ebMine'), readonly: $('readonly'),
   live: $('live'), liveText: $('liveText'),
   nowToken: $('nowToken'), nowSub: $('nowSub'),
   youCard: $('youCard'), myToken: $('myToken'), aheadLine: $('aheadLine'), waitLine: $('waitLine'),
@@ -205,21 +221,104 @@ function flash(node) {
   node.classList.add('flash');
 }
 
-function fmtWait(min) {
-  if (!min || min < 1) return 'any moment now';
-  if (min < 60) return 'about ' + min + ' min';
-  const h = Math.floor(min / 60), m = min % 60;
-  return m ? 'about ' + h + ' h ' + m + ' min' : 'about ' + h + ' h';
-}
-
 function clockTime(ts) {
   const d = new Date(ts);
   return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase();
 }
 
+/* ---------- two languages ---------- */
+const T = {
+  en: {
+    title: 'OPD queue', sub: 'Live · updates by itself', ebNow: 'In OPD right now',
+    ebMine: 'Your token', readonly: 'Read only',
+    none: 'Nobody has been called in yet today.',
+    inside: function (t, n) { return 'Token ' + t + ' is inside.' + (n ? ' ' + n + ' still waiting.' : ''); },
+    docIn: 'Doctor is in OPD', docBreak: 'Doctor is on a break', docWard: 'Doctor is in the ward',
+    docDone: 'Doctor is done for today',
+    noteIn: 'Seeing patients now.', noteFirst: 'In OPD. The first patient will be called shortly.',
+    noteBreakBack: function (b) { return 'Back around ' + b + '. The wait estimate is paused.'; },
+    noteBreak: 'The wait estimate is paused.',
+    noteWard: 'Your turn starts when they are back in OPD. The wait estimate is paused.',
+    noteDone: 'No more tokens will be called today.',
+    next: 'You are next in line.',
+    aheadOne: '1 patient is ahead of you.', ahead: function (n) { return n + ' patients are ahead of you.'; },
+    yourTurn: 'It is your turn.', goIn: 'Please go in to the doctor now.',
+    seen: 'You have been seen.', finished: 'This token is finished for today.',
+    waitBack: 'Waiting for the doctor to come back.', waitNone: 'No more tokens today.',
+    stayClose: 'Stay close to the OPD.',
+    mins: function (m) { return 'about ' + m + ' min to go.'; },
+    hours: function (h, m) { return m ? 'about ' + h + ' h ' + m + ' min to go.' : 'about ' + h + ' h to go.'; },
+    soon: 'any moment now',
+    keepOpen: '<b>Keep this page open.</b> It moves by itself as the queue moves.',
+    waitHome: '<b>You can wait at home.</b> Leave when your token is about 20 minutes away.',
+    notPresent: 'You were marked as not present.', goReception: 'Please go to the reception desk.',
+    noLink: '<b>Open the link your clinic sent you.</b> Your token is in that link.',
+    notInQueue: '<b>This token is not in today\'s queue.</b> Ask at the reception desk.',
+    updated: 'Updated ', live: 'live', reconnecting: 'reconnecting', connecting: 'connecting',
+    noToken: 'No token in this link', notConnected: 'Not connected · retrying'
+  },
+  kn: {
+    title: 'ಒಪಿಡಿ ಸರದಿ', sub: 'ಲೈವ್ · ತಾನೇ ಬದಲಾಗುತ್ತದೆ', ebNow: 'ಈಗ ಒಪಿಡಿಯಲ್ಲಿ',
+    ebMine: 'ನಿಮ್ಮ ಟೋಕನ್', readonly: 'ಓದಲು ಮಾತ್ರ',
+    none: 'ಇಂದು ಇನ್ನೂ ಯಾರನ್ನೂ ಒಳಗೆ ಕರೆಯಲಾಗಿಲ್ಲ.',
+    inside: function (t, n) { return 'ಟೋಕನ್ ' + t + ' ಒಳಗಿದೆ.' + (n ? ' ಇನ್ನೂ ' + n + ' ಜನ ಕಾಯುತ್ತಿದ್ದಾರೆ.' : ''); },
+    docIn: 'ವೈದ್ಯರು ಒಪಿಡಿಯಲ್ಲಿದ್ದಾರೆ', docBreak: 'ವೈದ್ಯರು ವಿರಾಮದಲ್ಲಿದ್ದಾರೆ',
+    docWard: 'ವೈದ್ಯರು ವಾರ್ಡ್‌ನಲ್ಲಿದ್ದಾರೆ', docDone: 'ಇಂದಿಗೆ ವೈದ್ಯರ ಕೆಲಸ ಮುಗಿದಿದೆ',
+    noteIn: 'ಈಗ ರೋಗಿಗಳನ್ನು ನೋಡುತ್ತಿದ್ದಾರೆ.', noteFirst: 'ಒಪಿಡಿಯಲ್ಲಿದ್ದಾರೆ. ಮೊದಲ ರೋಗಿಯನ್ನು ಶೀಘ್ರದಲ್ಲೇ ಕರೆಯಲಾಗುತ್ತದೆ.',
+    noteBreakBack: function (b) { return b + ' ಸುಮಾರಿಗೆ ವಾಪಸ್. ಕಾಯುವ ಸಮಯದ ಅಂದಾಜು ನಿಂತಿದೆ.'; },
+    noteBreak: 'ಕಾಯುವ ಸಮಯದ ಅಂದಾಜು ನಿಂತಿದೆ.',
+    noteWard: 'ಅವರು ಒಪಿಡಿಗೆ ವಾಪಸ್ ಬಂದ ನಂತರ ನಿಮ್ಮ ಸರದಿ ಬರುತ್ತದೆ. ಅಂದಾಜು ನಿಂತಿದೆ.',
+    noteDone: 'ಇಂದು ಇನ್ನು ಟೋಕನ್ ಕರೆಯಲಾಗುವುದಿಲ್ಲ.',
+    next: 'ನೀವು ಮುಂದಿನ ಸರದಿಯಲ್ಲಿದ್ದೀರಿ.',
+    aheadOne: 'ನಿಮ್ಮ ಮುಂದೆ 1 ಜನ ಇದ್ದಾರೆ.', ahead: function (n) { return 'ನಿಮ್ಮ ಮುಂದೆ ' + n + ' ಜನ ಇದ್ದಾರೆ.'; },
+    yourTurn: 'ನಿಮ್ಮ ಸರದಿ ಬಂದಿದೆ.', goIn: 'ದಯವಿಟ್ಟು ಈಗ ವೈದ್ಯರ ಬಳಿ ಒಳಗೆ ಹೋಗಿ.',
+    seen: 'ನಿಮ್ಮನ್ನು ನೋಡಲಾಗಿದೆ.', finished: 'ಈ ಟೋಕನ್ ಇಂದಿಗೆ ಮುಗಿದಿದೆ.',
+    waitBack: 'ವೈದ್ಯರು ವಾಪಸ್ ಬರುವವರೆಗೆ ಕಾಯುತ್ತಿದ್ದೇವೆ.', waitNone: 'ಇಂದು ಇನ್ನು ಟೋಕನ್ ಇಲ್ಲ.',
+    stayClose: 'ಒಪಿಡಿ ಹತ್ತಿರದಲ್ಲೇ ಇರಿ.',
+    mins: function (m) { return 'ಸುಮಾರು ' + m + ' ನಿಮಿಷ ಬಾಕಿ.'; },
+    hours: function (h, m) { return m ? 'ಸುಮಾರು ' + h + ' ಗಂ ' + m + ' ನಿಮಿಷ ಬಾಕಿ.' : 'ಸುಮಾರು ' + h + ' ಗಂ ಬಾಕಿ.'; },
+    soon: 'ಯಾವುದೇ ಕ್ಷಣದಲ್ಲಿ',
+    keepOpen: '<b>ಈ ಪುಟವನ್ನು ತೆರೆದಿಡಿ.</b> ಸರದಿ ಚಲಿಸಿದಂತೆ ಇದು ತಾನೇ ಬದಲಾಗುತ್ತದೆ.',
+    waitHome: '<b>ನೀವು ಮನೆಯಲ್ಲಿ ಕಾಯಬಹುದು.</b> ನಿಮ್ಮ ಟೋಕನ್ ಸುಮಾರು 20 ನಿಮಿಷ ದೂರವಿದ್ದಾಗ ಹೊರಡಿ.',
+    notPresent: 'ನೀವು ಬರಲಿಲ್ಲ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ.', goReception: 'ದಯವಿಟ್ಟು ಸ್ವಾಗತ ಕೌಂಟರ್‌ಗೆ ಹೋಗಿ.',
+    noLink: '<b>ನಿಮ್ಮ ಕ್ಲಿನಿಕ್ ಕಳುಹಿಸಿದ ಲಿಂಕ್ ತೆರೆಯಿರಿ.</b> ನಿಮ್ಮ ಟೋಕನ್ ಆ ಲಿಂಕ್‌ನಲ್ಲಿದೆ.',
+    notInQueue: '<b>ಈ ಟೋಕನ್ ಇಂದಿನ ಸರದಿಯಲ್ಲಿ ಇಲ್ಲ.</b> ಸ್ವಾಗತ ಕೌಂಟರ್‌ನಲ್ಲಿ ಕೇಳಿ.',
+    updated: 'ಬದಲಾಗಿದೆ ', live: 'ಲೈವ್', reconnecting: 'ಮತ್ತೆ ಸಂಪರ್ಕಿಸುತ್ತಿದೆ', connecting: 'ಸಂಪರ್ಕಿಸುತ್ತಿದೆ',
+    noToken: 'ಈ ಲಿಂಕ್‌ನಲ್ಲಿ ಟೋಕನ್ ಇಲ್ಲ', notConnected: 'ಸಂಪರ್ಕವಿಲ್ಲ · ಮತ್ತೆ ಪ್ರಯತ್ನಿಸುತ್ತಿದೆ'
+  }
+};
+
+let lang = 'en';
+let lastData = null;
+
+function t() { return T[lang] || T.en; }
+
+function fmtWait(min) {
+  if (!min || min < 1) return t().soon;
+  if (min < 60) return t().mins(min);
+  const h = Math.floor(min / 60), m = min % 60;
+  return t().hours(h, m);
+}
+
+function applyLang() {
+  const L = t();
+  el.title.textContent = L.title;
+  el.sub.textContent = L.sub;
+  el.ebNow.textContent = L.ebNow;
+  el.ebMine.textContent = L.ebMine;
+  el.readonly.textContent = L.readonly;
+  document.querySelectorAll('#langs button').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
+  el.liveText.textContent = el.live.classList.contains('on') ? L.live
+    : el.live.classList.contains('off') ? L.reconnecting : L.connecting;
+  if (lastData) paint(lastData);
+}
+
 let lastNow = null;
 
 function paint(d) {
+  lastData = d;
+  const L = t();
+
   /* who is inside right now */
   const hasServing = d.servingToken !== null && d.servingToken !== undefined;
   el.nowToken.textContent = hasServing ? pad3(d.servingToken) : '—';
@@ -227,100 +326,91 @@ function paint(d) {
   if (lastNow !== null && hasServing && lastNow !== d.servingToken) flash(el.nowToken);
   lastNow = d.servingToken;
 
-  if (hasServing) {
-    el.nowSub.textContent = 'Token ' + pad3(d.servingToken) + ' is inside.'
-      + (d.waitingCount ? ' ' + d.waitingCount + ' still waiting.' : '');
-  } else {
-    el.nowSub.textContent = 'Nobody has been called in yet today.';
-  }
+  el.nowSub.textContent = hasServing
+    ? L.inside(pad3(d.servingToken), d.waitingCount)
+    : L.none;
 
-  /* the doctor: four states, each said in plain words */
+  /* the doctor: four states, each said in plain words, red when not in OPD */
   const ds = d.doctorState || (d.doctorIn ? 'in' : 'done');
   const back = d.doctorBackAt ? clockTime(d.doctorBackAt) : '';
   el.docPill.classList.toggle('in', ds === 'in');
   el.docPill.classList.toggle('away', ds === 'break' || ds === 'ward');
   el.docPill.classList.toggle('done', ds === 'done');
 
-  el.docText.textContent = ds === 'break' ? 'Doctor is on a break'
-    : ds === 'ward' ? 'Doctor is in the ward'
-    : ds === 'done' ? 'Doctor is done for today'
-    : 'Doctor is in OPD';
+  el.docText.textContent = ds === 'break' ? L.docBreak
+    : ds === 'ward' ? L.docWard
+    : ds === 'done' ? L.docDone
+    : L.docIn;
 
   el.docNote.textContent = ds === 'in'
-    ? (d.servingToken ? 'Seeing patients now.' : 'In OPD. The first patient will be called shortly.')
+    ? (d.servingToken ? L.noteIn : L.noteFirst)
     : ds === 'break'
-      ? (back ? 'Back around ' + back + '. The wait estimate is paused.' : 'The wait estimate is paused.')
-      : ds === 'ward'
-        ? 'Your turn starts when they are back in OPD. The wait estimate is paused.'
-        : 'No more tokens will be called today.';
+      ? (back ? L.noteBreakBack(back) : L.noteBreak)
+      : ds === 'ward' ? L.noteWard : L.noteDone;
 
   /* you */
   const you = d.you;
+  el.youCard.classList.remove('turn');
   if (!patientId) {
     el.youCard.hidden = true;
-    el.note.innerHTML = '<b>Open the link your clinic sent you.</b> Your token is in that link.';
+    el.note.innerHTML = L.noLink;
     return;
   }
   if (!you || you.found === false) {
     el.youCard.hidden = true;
-    el.note.innerHTML = '<b>This token is not in today\'s queue.</b> Ask at the reception desk.';
+    el.note.innerHTML = L.notInQueue;
     return;
   }
 
   el.youCard.hidden = false;
   el.myToken.textContent = pad3(you.token);
-  el.myToken.classList.toggle('dim', false);
 
-  if (you.status === 'serving') {
-    el.aheadLine.textContent = 'It is your turn.';
-    el.waitLine.textContent = 'Please go in to the doctor now.';
+  if (you.status === 'noshow') {
+    el.aheadLine.textContent = L.notPresent;
+    el.waitLine.textContent = L.goReception;
     el.note.innerHTML = '';
     return;
   }
-  if (you.status === 'noshow') {
-    el.aheadLine.textContent = 'You were marked as not present.';
-    el.waitLine.textContent = 'Please go to the reception desk.';
+  if (you.status === 'serving') {
+    el.youCard.classList.add('turn');
+    el.aheadLine.textContent = L.yourTurn;
+    el.waitLine.textContent = L.goIn;
     el.note.innerHTML = '';
     return;
   }
   if (you.status === 'done') {
-    el.aheadLine.textContent = 'You have been seen.';
-    el.waitLine.textContent = 'This token is finished for today.';
+    el.aheadLine.textContent = L.seen;
+    el.waitLine.textContent = L.finished;
     el.note.innerHTML = '';
     return;
   }
 
   const ahead = you.ahead || 0;
-  el.aheadLine.textContent = ahead === 0
-    ? 'You are next in line.'
-    : ahead + (ahead === 1 ? ' patient is ahead of you.' : ' patients are ahead of you.');
+  el.aheadLine.textContent = ahead === 0 ? L.next
+    : ahead === 1 ? L.aheadOne : L.ahead(ahead);
 
   if (ds === 'break' || ds === 'ward') {
-    el.waitLine.textContent = 'Waiting for the doctor to come back.';
+    el.waitLine.textContent = L.waitBack;
   } else if (ds === 'done') {
-    el.waitLine.textContent = 'No more tokens today.';
+    el.waitLine.textContent = L.waitNone;
   } else {
-    el.waitLine.textContent = ahead === 0
-      ? 'Stay close to the OPD.'
-      : fmtWait(you.waitMin) + ' to go.';
+    el.waitLine.textContent = ahead === 0 ? L.stayClose : fmtWait(you.waitMin);
   }
 
-  el.note.innerHTML = ahead === 0
-    ? '<b>Keep this page open.</b> It moves by itself as the queue moves.'
-    : '<b>You can wait at home.</b> Leave when your token is about 20 minutes away.';
+  el.note.innerHTML = ahead === 0 ? L.keepOpen : L.waitHome;
 }
 
 function setLive(ok) {
   el.live.classList.toggle('on', ok === true);
   el.live.classList.toggle('off', ok === false);
-  el.liveText.textContent = ok === true ? 'live' : (ok === false ? 'reconnecting' : 'connecting');
+  el.liveText.textContent = ok === true ? t().live : (ok === false ? t().reconnecting : t().connecting);
 }
 
 async function load() {
   if (!patientId) {
     setLive(null);
     paint({ servingToken: null, waitingCount: 0, doctorIn: false, you: null });
-    el.updated.textContent = 'No token in this link';
+    el.updated.textContent = t().noToken;
     return;
   }
   try {
@@ -329,15 +419,32 @@ async function load() {
     const res = await fetch(url, { cache: 'no-store' });
     const d = await res.json();
     if (!d || d.ok === false) throw new Error('bad answer');
+    if (!langPicked && d.you && d.you.lang) {
+      lang = d.you.lang === 'kn' ? 'kn' : 'en';
+      applyLang();
+    }
     paint(d);
     setLive(true);
-    el.updated.textContent = 'Updated ' + clockTime(d.at || Date.now());
+    el.updated.textContent = t().updated + clockTime(d.at || Date.now());
   } catch (err) {
     setLive(false);
-    el.updated.textContent = 'Not connected · retrying';
+    el.updated.textContent = t().notConnected;
   }
 }
 
+let langPicked = false;
+document.getElementById('langs').addEventListener('click', e => {
+  langPicked = true;
+  const b = e.target.closest('button');
+  if (!b) return;
+  lang = b.dataset.lang === 'kn' ? 'kn' : 'en';
+  try { localStorage.setItem('clinic.lang', lang); } catch (err) {}
+  applyLang();
+});
+
+/* the patient's own language comes from the Sheet; the switch overrides it */
+try { lang = localStorage.getItem('clinic.lang') || 'en'; } catch (err) {}
+applyLang();
 load();
 setInterval(load, CONFIG.pollMs);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
