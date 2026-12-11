@@ -1158,7 +1158,10 @@ function render() {
           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>' +
         '</button>';
       li.querySelector('.name').textContent = p.name;
-      li.querySelector('.row-wa').addEventListener('click', () => sendOnWhatsApp(p));
+      li.querySelector('.row-wa').addEventListener('click', () => {
+        const live = state.patients.find(x => x.token === p.token);
+        sendOnWhatsApp(live || p);
+      });
       li.querySelector('.row-del').addEventListener('click', () => askRemove(li, p));
       el.list.appendChild(li);
     });
@@ -1282,7 +1285,15 @@ function toggleDoctor() {
 }
 
 el.docPill.addEventListener('click', toggleDoctor);
-el.btnWa.addEventListener('click', () => sendOnWhatsApp(receiptPatient));
+/* The screen draws a new patient before the Sheet answers, and the Sheet
+   gives it the id that counts. So the link is built from the token, once the
+   write has landed, never from the row that was drawn a second earlier. */
+el.btnWa.addEventListener('click', () => {
+  chain.then(() => {
+    const live = state.patients.find(x => x.token === receiptToken);
+    sendOnWhatsApp(live || receiptPatient);
+  });
+});
 
 el.btnAdd.addEventListener('click', openSheet);
 el.btnCancel.addEventListener('click', closeSheet);
@@ -1308,6 +1319,7 @@ function validate() {
 }
 
 let receiptPatient = null;
+let receiptToken = null;
 
 function submit() {
   const clean = validate();
@@ -1317,6 +1329,7 @@ function submit() {
   commit('addPatient', { name: clean.name, phone: fullPhone }, s => nextAdd(s, clean.name, fullPhone));
   const patient = state.patients[state.patients.length - 1];
   receiptPatient = patient;
+  receiptToken = patient.token;
 
   el.rcptToken.textContent = pad3(patient.token);
   el.rcptName.textContent = patient.name + '  ·  ' + before + ' ahead in queue';
