@@ -108,6 +108,10 @@ body{
 .pill .d{width:8px;height:8px;border-radius:50%;background:#B4C6D0}
 .pill.in{background:var(--sage);color:var(--sage-ink)}
 .pill.in .d{background:#4E9A6E;box-shadow:0 0 0 3px rgba(78,154,110,.18)}
+.pill.away{background:#FBF0E6;color:#8A5A2B}
+.pill.away .d{background:#C08040;box-shadow:0 0 0 3px rgba(192,128,64,.18)}
+.pill.done{background:#EEF2F5;color:#5F7180}
+.pill.done .d{background:#93A6B2}
 .docnote{margin:0;flex:1 1 150px;min-width:0;font-size:12.5px;color:var(--ink-faint);line-height:1.45}
 
 .note{
@@ -230,12 +234,25 @@ function paint(d) {
     el.nowSub.textContent = 'Nobody has been called in yet today.';
   }
 
-  /* the doctor */
-  el.docPill.classList.toggle('in', !!d.doctorIn);
-  el.docText.textContent = d.doctorIn ? 'Doctor is in OPD' : 'Doctor has not arrived yet';
-  el.docNote.textContent = d.doctorIn
+  /* the doctor: four states, each said in plain words */
+  const ds = d.doctorState || (d.doctorIn ? 'in' : 'done');
+  const back = d.doctorBackAt ? clockTime(d.doctorBackAt) : '';
+  el.docPill.classList.toggle('in', ds === 'in');
+  el.docPill.classList.toggle('away', ds === 'break' || ds === 'ward');
+  el.docPill.classList.toggle('done', ds === 'done');
+
+  el.docText.textContent = ds === 'break' ? 'Doctor is on a break'
+    : ds === 'ward' ? 'Doctor is in the ward'
+    : ds === 'done' ? 'Doctor is done for today'
+    : 'Doctor is in OPD';
+
+  el.docNote.textContent = ds === 'in'
     ? (d.servingToken ? 'Seeing patients now.' : 'In OPD. The first patient will be called shortly.')
-    : 'Your turn cannot start until the doctor is in. This page updates by itself.';
+    : ds === 'break'
+      ? (back ? 'Back around ' + back + '. The wait estimate is paused.' : 'The wait estimate is paused.')
+      : ds === 'ward'
+        ? 'Your turn starts when they are back in OPD. The wait estimate is paused.'
+        : 'No more tokens will be called today.';
 
   /* you */
   const you = d.you;
@@ -278,8 +295,10 @@ function paint(d) {
     ? 'You are next in line.'
     : ahead + (ahead === 1 ? ' patient is ahead of you.' : ' patients are ahead of you.');
 
-  if (!d.doctorIn) {
-    el.waitLine.textContent = 'Waiting for the doctor to arrive.';
+  if (ds === 'break' || ds === 'ward') {
+    el.waitLine.textContent = 'Waiting for the doctor to come back.';
+  } else if (ds === 'done') {
+    el.waitLine.textContent = 'No more tokens today.';
   } else {
     el.waitLine.textContent = ahead === 0
       ? 'Stay close to the OPD.'
