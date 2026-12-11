@@ -140,7 +140,16 @@ body{
 @media (prefers-reduced-motion:reduce){
   .big.flash{animation:none}
 }
+.note .call{color:var(--blue-deep);font-weight:600;text-decoration:underline}
+.nowstats{margin:10px 0 0;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;font-size:13px;color:var(--ink-soft)}
+.nowstats b{font-size:15px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
+.nowstats .sep{color:var(--ink-faint)}
+.install{margin:14px 0 4px;padding:14px 16px;background:#fff;border:1px solid #DCE9F2;border-radius:14px;text-align:center}
+.installHint{font-size:13.5px;line-height:1.45;color:#5A7184}
+.installBtn{margin-top:10px;width:100%;min-height:44px;border:0;border-radius:11px;background:#1273B0;color:#fff;font-size:15px;font-weight:600}
 </style>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
 </head>
 <body>
 <main class="wrap">
@@ -163,6 +172,7 @@ body{
     <div class="eyebrow" id="ebNow">In OPD right now</div>
     <div class="big dim" id="nowToken">—</div>
     <p class="nowsub" id="nowSub">Getting today's queue…</p>
+    <p class="nowstats" id="nowStats"></p>
   </section>
 
   <section class="card you" id="youCard">
@@ -172,7 +182,7 @@ body{
     <p class="wait" id="waitLine"></p>
   </section>
 
-  <section class="card doc">
+  <section class="card doc" id="docCard">
     <span class="pill" id="docPill"><span class="d"></span><span id="docText">Doctor</span></span>
     <p class="docnote" id="docNote"></p>
   </section>
@@ -185,6 +195,11 @@ body{
   </p>
 
 </main>
+
+<div id="install" class="install" hidden>
+  <div id="installHint" class="installHint"></div>
+  <button id="installBtn" class="installBtn" hidden>Add to Home Screen</button>
+</div>
 
 <script>
 /* =====================================================================
@@ -199,23 +214,33 @@ body{
    No names, no phone numbers, no patient list. Nothing is ever written.
    ===================================================================== */
 
+/* The board lives in Firestore. This page only ever listens: it never writes,
+   and the document it reads holds token numbers and counts, no names or phones. */
 const CONFIG = {
-  appsScriptUrl: 'https://script.google.com/macros/s/AKfycbwZcmBZ5oXE43DT1qlLhZtsn_ksjp8PmjmnIxeGPeeuDGVixhdEog7KyrX1bOoFmWOcWg/exec',
-  pollMs: 15000,
+  firebase: {
+    apiKey: 'AIzaSyBlbmOTCoBdSfUIysl5D2T48lCKNLxJ9sM',
+    authDomain: 'clinic-queue-224ae.firebaseapp.com',
+    projectId: 'clinic-queue-224ae',
+    storageBucket: 'clinic-queue-224ae.firebasestorage.app',
+    messagingSenderId: '162916439313',
+    appId: '1:162916439313:web:214a976c5d55c1400e28b0',
+  },
+  docPath: 'public/live',
 };
 
 const $ = id => document.getElementById(id);
 const el = {
   title: $('title'), sub: $('sub'), ebNow: $('ebNow'), ebMine: $('ebMine'), readonly: $('readonly'),
   live: $('live'), liveText: $('liveText'),
-  nowToken: $('nowToken'), nowSub: $('nowSub'),
+  nowToken: $('nowToken'), nowSub: $('nowSub'), nowStats: $('nowStats'),
   youCard: $('youCard'), myToken: $('myToken'), aheadLine: $('aheadLine'), waitLine: $('waitLine'),
-  docPill: $('docPill'), docText: $('docText'), docNote: $('docNote'),
+  docPill: $('docPill'), docText: $('docText'), docNote: $('docNote'), docCard: $('docCard'),
   note: $('note'), updated: $('updated'),
 };
 
 const params = new URLSearchParams(location.search);
 const patientId = (params.get('id') || '').trim();
+const tokenNum = Number((params.get('t') || '').trim()) || 0;
 
 const pad3 = n => String(n).padStart(3, '0');
 
@@ -241,7 +266,7 @@ const T = {
     next: 'You are next in line.',
     aheadOne: '1 patient is ahead of you.', ahead: function (n) { return n + ' patients are ahead of you.'; },
     yourTurn: 'It is your turn.', goIn: 'Please go in to the doctor now.',
-    seen: 'You have been seen.', finished: 'This token is finished for today.',
+    seen: 'You have been seen today.', finished: 'Get well soon.',
     waitBack: 'Waiting for the doctor to come back.', waitNone: 'No more tokens today.',
     stayClose: 'Stay close to the OPD.',
     mins: function (m) { return 'about ' + m + ' min to go.'; },
@@ -251,7 +276,12 @@ const T = {
     waitHome: '<b>You can wait at home.</b> Leave when your token is about 20 minutes away.',
     notPresent: 'You were marked as not present.', goReception: 'Please go to the reception desk.',
     noLink: '<b>Open the link your clinic sent you.</b> Your token is in that link.',
-    notInQueue: '<b>This token is not in today\'s queue.</b> Ask at the reception desk.',
+    notFound: function (t) { return 'We cannot find token ' + t + ' for today.'; },
+    closedDesk: 'This token was closed at the desk today.',
+    askDesk: 'Ask at the desk',
+    callClinic: 'Call the clinic',
+    orCall: 'or call the clinic.',
+    stillWaiting: 'still waiting', inQueueToday: 'in the queue today',
     updated: 'Updated ', live: 'live', reconnecting: 'reconnecting', connecting: 'connecting',
     ago: function (s) { return s < 60 ? s + 's ago' : Math.floor(s / 60) + 'm ago'; },
     noToken: 'No token in this link', notConnected: 'Not connected · retrying'
@@ -271,7 +301,7 @@ const T = {
     next: 'ನೀವು ಮುಂದಿನ ಸರದಿಯಲ್ಲಿದ್ದೀರಿ.',
     aheadOne: 'ನಿಮ್ಮ ಮುಂದೆ 1 ಜನ ಇದ್ದಾರೆ.', ahead: function (n) { return 'ನಿಮ್ಮ ಮುಂದೆ ' + n + ' ಜನ ಇದ್ದಾರೆ.'; },
     yourTurn: 'ನಿಮ್ಮ ಸರದಿ ಬಂದಿದೆ.', goIn: 'ದಯವಿಟ್ಟು ಈಗ ವೈದ್ಯರ ಬಳಿ ಒಳಗೆ ಹೋಗಿ.',
-    seen: 'ನಿಮ್ಮನ್ನು ನೋಡಲಾಗಿದೆ.', finished: 'ಈ ಟೋಕನ್ ಇಂದಿಗೆ ಮುಗಿದಿದೆ.',
+    seen: 'ಇಂದು ನಿಮ್ಮನ್ನು ನೋಡಲಾಗಿದೆ.', finished: 'ಆರೋಗ್ಯವಾಗಿರಿ.',
     waitBack: 'ವೈದ್ಯರು ವಾಪಸ್ ಬರುವವರೆಗೆ ಕಾಯುತ್ತಿದ್ದೇವೆ.', waitNone: 'ಇಂದು ಇನ್ನು ಟೋಕನ್ ಇಲ್ಲ.',
     stayClose: 'ಒಪಿಡಿ ಹತ್ತಿರದಲ್ಲೇ ಇರಿ.',
     mins: function (m) { return 'ಸುಮಾರು ' + m + ' ನಿಮಿಷ ಬಾಕಿ.'; },
@@ -281,7 +311,12 @@ const T = {
     waitHome: '<b>ನೀವು ಮನೆಯಲ್ಲಿ ಕಾಯಬಹುದು.</b> ನಿಮ್ಮ ಟೋಕನ್ ಸುಮಾರು 20 ನಿಮಿಷ ದೂರವಿದ್ದಾಗ ಹೊರಡಿ.',
     notPresent: 'ನೀವು ಬರಲಿಲ್ಲ ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ.', goReception: 'ದಯವಿಟ್ಟು ಸ್ವಾಗತ ಕೌಂಟರ್‌ಗೆ ಹೋಗಿ.',
     noLink: '<b>ನಿಮ್ಮ ಕ್ಲಿನಿಕ್ ಕಳುಹಿಸಿದ ಲಿಂಕ್ ತೆರೆಯಿರಿ.</b> ನಿಮ್ಮ ಟೋಕನ್ ಆ ಲಿಂಕ್‌ನಲ್ಲಿದೆ.',
-    notInQueue: '<b>ಈ ಟೋಕನ್ ಇಂದಿನ ಸರದಿಯಲ್ಲಿ ಇಲ್ಲ.</b> ಸ್ವಾಗತ ಕೌಂಟರ್‌ನಲ್ಲಿ ಕೇಳಿ.',
+    notFound: function (t) { return 'ಇಂದಿನ ಟೋಕನ್ ' + t + ' ನಮಗೆ ಸಿಗುತ್ತಿಲ್ಲ.'; },
+    closedDesk: 'ಈ ಟೋಕನ್ ಅನ್ನು ಇಂದು ಕೌಂಟರ್‌ನಲ್ಲಿ ಮುಚ್ಚಲಾಗಿದೆ.',
+    askDesk: 'ಕೌಂಟರ್‌ನಲ್ಲಿ ಕೇಳಿ',
+    callClinic: 'ಕ್ಲಿನಿಕ್‌ಗೆ ಕರೆ ಮಾಡಿ',
+    orCall: 'ಅಥವಾ ಕ್ಲಿನಿಕ್‌ಗೆ ಕರೆ ಮಾಡಿ.',
+    stillWaiting: 'ಜನ ಕಾಯುತ್ತಿದ್ದಾರೆ', inQueueToday: 'ಇಂದಿನ ಒಟ್ಟು ಸರದಿ',
     updated: 'ಬದಲಾಗಿದೆ ', live: 'ಲೈವ್', reconnecting: 'ಮತ್ತೆ ಸಂಪರ್ಕಿಸುತ್ತಿದೆ', connecting: 'ಸಂಪರ್ಕಿಸುತ್ತಿದೆ',
     ago: function (s) { return s < 60 ? s + ' ಸೆ ಹಿಂದೆ' : Math.floor(s / 60) + ' ನಿ ಹಿಂದೆ'; },
     noToken: 'ಈ ಲಿಂಕ್‌ನಲ್ಲಿ ಟೋಕನ್ ಇಲ್ಲ', notConnected: 'ಸಂಪರ್ಕವಿಲ್ಲ · ಮತ್ತೆ ಪ್ರಯತ್ನಿಸುತ್ತಿದೆ'
@@ -315,75 +350,93 @@ function applyLang() {
 
 let lastNow = null;
 
+/* One state at a time. Never a wait line and a "not found" line together. */
 function paint(d) {
   lastData = d;
   const L = t();
+  const you = d.you;
+  const tokenFromLink = (params.get('t') || '').trim();
+  const tokenLabel = (you && you.token) ? pad3(you.token) : (tokenFromLink ? pad3(tokenFromLink) : '');
 
   /* who is inside right now */
   const hasServing = d.servingToken !== null && d.servingToken !== undefined;
   el.nowToken.textContent = hasServing ? pad3(d.servingToken) : '—';
   el.nowToken.classList.toggle('dim', !hasServing);
   lastNow = d.servingToken;
+  el.nowSub.textContent = hasServing ? L.inside(pad3(d.servingToken), d.waitingCount) : L.none;
 
-  el.nowSub.textContent = hasServing
-    ? L.inside(pad3(d.servingToken), d.waitingCount)
-    : L.none;
+  /* two plain numbers under the big token: still waiting, and the whole queue today */
+  const waitingN = Number(d.waitingCount || 0);
+  const totalN = Number(d.seenToday || 0) + waitingN + (hasServing ? 1 : 0);
+  el.nowStats.innerHTML = '<span><b>' + waitingN + '</b> ' + L.stillWaiting + '</span>'
+    + '<span class="sep">·</span>'
+    + '<span><b>' + totalN + '</b> ' + L.inQueueToday + '</span>';
 
-  /* the doctor: four states, each said in plain words, red when not in OPD */
+  /* which of the five states this patient is in */
+  const status = you && you.found !== false ? String(you.status || 'waiting') : 'missing';
+  const state = !tokenNum ? 'nolink'
+    : status === 'missing' ? 'missing'
+    : status === 'serving' ? 'turn'
+    : status === 'done' ? 'seen'
+    : status === 'noshow' ? 'closed'
+    : 'waiting';
+
+  /* the doctor line belongs to the waiting state and to nothing else */
   const ds = d.doctorState || (d.doctorIn ? 'in' : 'done');
   const back = d.doctorBackAt ? clockTime(d.doctorBackAt) : '';
+  el.docCard.hidden = state !== 'waiting';
   el.docPill.classList.toggle('in', ds === 'in');
   el.docPill.classList.toggle('away', ds === 'break' || ds === 'ward');
   el.docPill.classList.toggle('done', ds === 'done');
-
   el.docText.textContent = ds === 'break' ? L.docBreak
     : ds === 'ward' ? L.docWard
     : ds === 'done' ? L.docDone
     : L.docIn;
-
   el.docNote.textContent = ds === 'in'
     ? (d.servingToken ? L.noteIn : L.noteFirst)
     : ds === 'break'
       ? (back ? L.noteBreakBack(back) : L.noteBreak)
       : ds === 'ward' ? L.noteWard : L.noteDone;
 
-  /* you */
-  const you = d.you;
   el.youCard.classList.remove('turn');
-  if (!patientId) {
+  el.aheadLine.textContent = '';
+  el.waitLine.textContent = '';
+  el.note.innerHTML = '';
+
+  if (state === 'nolink') {
     el.youCard.hidden = true;
     el.note.innerHTML = L.noLink;
     return;
   }
-  if (!you || you.found === false) {
+  if (state === 'missing') {
     el.youCard.hidden = true;
-    el.note.innerHTML = L.notInQueue;
+    el.note.innerHTML = '<b>' + L.notFound(tokenLabel || '—') + '</b> ' + deskLine(L);
     return;
   }
 
   el.youCard.hidden = false;
   el.myToken.textContent = pad3(you.token);
 
-  if (you.status === 'noshow') {
-    el.aheadLine.textContent = L.notPresent;
-    el.waitLine.textContent = L.goReception;
-    el.note.innerHTML = '';
+  if (state === 'seen') {
+    el.aheadLine.textContent = L.seen;
+    el.waitLine.textContent = L.finished;
+    el.note.innerHTML = deskLine(L);
     return;
   }
-  if (you.status === 'serving') {
+  if (state === 'closed') {
+    el.aheadLine.textContent = L.closedDesk;
+    el.waitLine.textContent = '';
+    el.note.innerHTML = deskLine(L);
+    return;
+  }
+  if (state === 'turn') {
     el.youCard.classList.add('turn');
     el.aheadLine.textContent = L.yourTurn;
     el.waitLine.textContent = L.goIn;
-    el.note.innerHTML = '';
-    return;
-  }
-  if (you.status === 'done') {
-    el.aheadLine.textContent = L.seen;
-    el.waitLine.textContent = L.finished;
-    el.note.innerHTML = '';
     return;
   }
 
+  /* waiting */
   const ahead = you.ahead || 0;
   el.aheadLine.textContent = ahead === 0 ? L.next
     : ahead === 1 ? L.aheadOne : L.ahead(ahead);
@@ -395,8 +448,17 @@ function paint(d) {
   } else {
     el.waitLine.textContent = ahead === 0 ? L.stayClose : fmtWait(you.waitMin);
   }
-
   el.note.innerHTML = ahead === 0 ? L.keepOpen : L.waitHome;
+}
+
+/* "Ask at the desk, or call the clinic" - the call line appears only once a
+   number is set, and it is a real tap-to-call link. */
+let CLINIC_PHONE = '';
+
+function deskLine(L) {
+  if (!CLINIC_PHONE) return L.askDesk + '.';
+  const tel = CLINIC_PHONE.replace(/[^0-9+]/g, '');
+  return L.askDesk + ', <a class="call" href="tel:' + tel + '">' + L.callClinic + '</a>.';
 }
 
 function setLive(ok) {
@@ -413,32 +475,53 @@ function paintUpdated() {
     + (secs >= 5 ? '  ·  ' + t().ago(secs) : '');
 }
 
-async function load() {
-  if (!patientId) {
-    setLive(null);
-    paint({ servingToken: null, waitingCount: 0, doctorIn: false, you: null });
-    el.updated.textContent = t().noToken;
-    return;
+/* One listener. Firestore pushes the document the moment the clinic changes it,
+   so the patient's screen updates in about a second without anyone refreshing. */
+let snapData = null;
+
+function youFrom(d) {
+  if (!tokenNum) return null;
+  const list = Array.isArray(d.tokens) ? d.tokens : [];
+  let me = null;
+  for (let i = 0; i < list.length; i++) {
+    if (Number(list[i].t) === tokenNum) { me = list[i]; break; }
   }
-  try {
-    const url = CONFIG.appsScriptUrl + '?action=public&id=' + encodeURIComponent(patientId)
-      + '&_=' + Date.now();
-    const res = await fetch(url, { cache: 'no-store' });
-    const d = await res.json();
-    if (!d || d.ok === false) throw new Error('bad answer');
-    if (!langPicked && d.you && d.you.lang) {
-      lang = d.you.lang === 'kn' ? 'kn' : 'en';
-      applyLang();
-    }
-    paint(d);
-    setLive(true);
-    lastOk = Date.now();
-    paintUpdated();
-  } catch (err) {
-    setLive(false);
-    lastOk = 0;
-    el.updated.textContent = t().notConnected;
+  if (!me) return null;
+  const st = me.s === 'done' ? 'done'
+    : me.s === 'noshow' ? 'noshow'
+    : me.s === 'serving' ? 'serving' : 'waiting';
+  let ahead = 0;
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i];
+    if (Number(r.t) < tokenNum && (r.s === 'waiting' || r.s === 'serving' || !r.s)) ahead++;
   }
+  const per = Number(d.avgWaitMin || 0);
+  return {
+    found: true,
+    token: tokenNum,
+    status: st,
+    ahead: ahead,
+    waitMin: ahead * per,
+    lang: me.lang === 'kn' ? 'kn' : 'en',
+  };
+}
+
+function paintFrom(d) {
+  snapData = d;
+  if (typeof d.clinicPhone === 'string') CLINIC_PHONE = d.clinicPhone;
+  const you = youFrom(d);
+  if (!langPicked && you && you.lang) {
+    lang = you.lang === 'kn' ? 'kn' : 'en';
+    applyLang();
+  }
+  paint({
+    servingToken: (d.servingToken === 0 || d.servingToken) ? Number(d.servingToken) : null,
+    waitingCount: Number(d.waitingCount || 0),
+    seenToday: Number(d.seenToday || 0),
+    doctorState: d.doctorState || 'in',
+    doctorBackAt: d.doctorBackAt || null,
+    you: you,
+  });
 }
 
 let langPicked = false;
@@ -455,24 +538,79 @@ document.getElementById('langs').addEventListener('click', e => {
 try { lang = localStorage.getItem('clinic.lang') || 'en'; } catch (err) {}
 applyLang();
 
-/* Asks the clinic again every 15 seconds while this page is on screen.
-   Nothing is asked while the page is hidden, so a phone in a pocket costs nothing.
-   The numbers are redrawn in place: no reload, no flash. */
-let pollTimer = null;
-function stopPoll() {
-  if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+/* Starts the listener once. If the phone loses the connection Firestore reconnects
+   on its own and re-sends the document, so there is nothing to retry by hand. */
+let started = false;
+async function startLive() {
+  if (started) return;
+  started = true;
+  setLive(null);
+  try {
+    const appMod = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
+    const fsMod = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
+    const app = appMod.initializeApp(CONFIG.firebase);
+    const db = fsMod.getFirestore(app);
+    fsMod.onSnapshot(fsMod.doc(db, CONFIG.docPath), { includeMetadataChanges: true }, snap => {
+      const fresh = !snap.metadata.fromCache;
+      if (fresh) { lastOk = Date.now(); setLive(true); paintUpdated(); }
+      if (!snap.exists()) {
+        if (fresh) paint({ servingToken: null, waitingCount: 0, seenToday: 0, doctorState: 'in', you: null });
+        return;
+      }
+      paintFrom(snap.data());
+    }, () => {
+      setLive(false);
+      el.updated.textContent = t().notConnected;
+    });
+  } catch (err) {
+    setLive(false);
+    el.updated.textContent = t().notConnected;
+  }
 }
-function schedulePoll(ms) {
-  stopPoll();
-  if (document.hidden) return;
-  pollTimer = setTimeout(async () => { await load(); schedulePoll(CONFIG.pollMs); }, ms);
-}
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { stopPoll(); return; }
-  load().then(() => schedulePoll(CONFIG.pollMs));
-});
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) paintUpdated(); });
 setInterval(() => { if (!document.hidden) paintUpdated(); }, 1000);
-load().then(() => schedulePoll(CONFIG.pollMs));
+if (!tokenNum) {
+  setLive(null);
+  paint({ servingToken: null, waitingCount: 0, seenToday: 0, doctorState: 'in', you: null });
+  el.updated.textContent = t().noToken;
+}
+startLive();
+
+/* Add to Home Screen - the honest version.
+   Android/Chrome: a real button that opens the browser's own install sheet.
+   iPhone/Safari: Apple gives no button, so the page shows Share, then Add to Home Screen. */
+(function installCard() {
+  const box = document.getElementById('install');
+  if (!box) return;
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua);
+  const standalone = window.navigator.standalone === true
+    || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  if (standalone) return;
+  box.hidden = false;
+  const btn = document.getElementById('installBtn');
+  const hint = document.getElementById('installHint');
+  if (ios) {
+    if (btn) btn.hidden = true;
+    if (hint) hint.innerHTML = '<b>Add to Home Screen:</b> tap the Share button '
+      + '<span style="font-size:16px">\u2191</span> at the bottom of Safari, then '
+      + '<b>Add to Home Screen</b>.';
+  } else if (window.__deferredInstall) {
+    if (hint) hint.textContent = 'Keep this page on your phone like an app.';
+  } else {
+    if (btn) btn.hidden = true;
+    if (hint) hint.textContent = 'To keep this page on your phone, open the browser menu and choose "Add to Home screen".';
+  }
+})();
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  window.__deferredInstall = e;
+  const btn = document.getElementById('installBtn');
+  const hint = document.getElementById('installHint');
+  if (btn) { btn.hidden = false; btn.onclick = async () => { e.prompt(); await e.userChoice; btn.hidden = true; }; }
+  if (hint) hint.textContent = 'Keep this page on your phone like an app.';
+});
 </script>
 </body>
 </html>
