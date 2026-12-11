@@ -653,6 +653,23 @@ input{font-family:inherit}
   border:1px solid #DDEBF4;
 }
 .row .back:active{transform:scale(.96)}
+/* ---------- today's numbers ---------- */
+.today{
+  margin:0 0 12px;
+  padding:13px 15px 14px;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--r-md);
+  box-shadow:var(--shadow-sm);
+}
+.today-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.today-line{margin:5px 0 11px;font-size:13.5px;color:var(--ink-soft);line-height:1.45}
+.today-line b{color:var(--ink);font-weight:600}
+.linkbtn{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--blue);padding:4px 0}
+.today-set{display:flex;gap:8px;margin-top:10px}
+.today-set[hidden]{display:none}
+.today-set .gate-in{margin:0;height:46px;font-size:16px;letter-spacing:.06em}
+.today-set .btn-primary{width:auto;height:46px;padding:0 18px;flex:0 0 auto}
 .btn-wa{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin:0 0 10px}
 .btn-wa svg{width:18px;height:18px;stroke:var(--blue-deep);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 /* ---------- pin gate ---------- */
@@ -749,6 +766,22 @@ input{font-family:inherit}
       <span class="count" id="queueCount"></span>
     </div>
     <ul class="list" id="list"></ul>
+  </section>
+
+  <section class="today" id="today">
+    <div class="today-head">
+      <span class="eyebrow">Today</span>
+      <button class="linkbtn" id="btnDoctorNum" type="button">doctor's number</button>
+    </div>
+    <p class="today-line" id="todayLine">—</p>
+    <button class="btn-secondary btn-wa" id="btnSendDoctor" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10.5 13.5"/><path d="M21 3 14.5 21l-4-7.5L3 9.5 21 3z"/></svg>
+      Send to doctor
+    </button>
+    <div class="today-set" id="todaySet" hidden>
+      <input class="gate-in" id="inDoctor" type="tel" inputmode="numeric" maxlength="10" placeholder="doctor's 10 digit number" aria-label="Doctor's mobile number">
+      <button class="btn-primary" id="btnSaveDoctor" type="button">Save</button>
+    </div>
   </section>
 
   <div class="actions">
@@ -975,6 +1008,8 @@ const el = {
   docPill: $('docPill'), docLabel: $('docLabel'), btnWa: $('btnWa'),
   gate: $('gate'), gateTitle: $('gateTitle'), gateSub: $('gateSub'),
   gatePin: $('gatePin'), gatePin2: $('gatePin2'), gateErr: $('gateErr'), gateGo: $('gateGo'),
+  todayLine: $('todayLine'), btnSendDoctor: $('btnSendDoctor'), btnDoctorNum: $('btnDoctorNum'),
+  todaySet: $('todaySet'), inDoctor: $('inDoctor'), btnSaveDoctor: $('btnSaveDoctor'),
 };
 
 let state = blank();          // what the screen shows
@@ -1249,6 +1284,12 @@ function render() {
     el.fuWhen.hidden = true;
   }
 
+  /* today's numbers, for the closing message */
+  const seenN = state.seenToday || 0;
+  const aw = state.avgWait;
+  el.todayLine.innerHTML = '<b>' + seenN + '</b> seen · <b>' + waiting.length + '</b> waiting'
+    + (aw ? ' · about <b>' + aw + ' min</b> average wait' : '');
+
   el.btnUndo.disabled = !(state.undo && state.undo.length);
   el.btnNext.disabled = !waiting.length;
 }
@@ -1350,6 +1391,55 @@ function toggleDoctor() {
   });
   toast(next ? 'Doctor is in OPD' : 'Doctor not in OPD yet');
 }
+
+/* ---------- closing message to the doctor ---------- */
+function sendDoctorReport() {
+  const phone = String(state.doctorPhone || '');
+  if (!phone) {
+    el.todaySet.hidden = false;
+    el.inDoctor.value = '';
+    el.inDoctor.focus();
+    toast('Save the doctor\'s number once');
+    return;
+  }
+  const seenN = state.seenToday || 0;
+  const waitingN = waitingOf(state).length;
+  const aw = state.avgWait;
+  const day = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  const text = 'OPD today (' + day + ')\n'
+    + 'Seen: ' + seenN + '\n'
+    + 'Still waiting: ' + waitingN
+    + (aw ? '\nAverage wait: ' + aw + ' min' : '');
+  window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(text), '_blank');
+}
+
+el.btnSendDoctor.addEventListener('click', sendDoctorReport);
+el.btnDoctorNum.addEventListener('click', () => {
+  el.todaySet.hidden = !el.todaySet.hidden;
+  if (!el.todaySet.hidden) { el.inDoctor.value = ''; el.inDoctor.focus(); }
+});
+el.btnSaveDoctor.addEventListener('click', () => {
+  const d = digits(el.inDoctor.value);
+  if (d.length < 10) { toast('Enter a 10 digit number'); return; }
+  pending += 1;
+  savingHint();
+  chain = chain.then(async () => {
+    try {
+      const server = await request('setDoctorPhone', { phone: d });
+      state = server;
+      syncUndo(server);
+      cacheSave();
+      render();
+      el.todaySet.hidden = true;
+      toast('Doctor number saved');
+    } catch (err) {
+      toast('Could not save the number. Try again.');
+    } finally {
+      pending -= 1;
+      savingHint();
+    }
+  });
+});
 
 el.docPill.addEventListener('click', toggleDoctor);
 /* The screen draws a new patient before the Sheet answers, and the Sheet
