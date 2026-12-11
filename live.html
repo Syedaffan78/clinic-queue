@@ -277,7 +277,7 @@ function paint(d) {
   } else {
     el.waitLine.textContent = ahead === 0
       ? 'Stay close to the OPD.'
-      : 'Roughly ' + fmtWait(you.waitMin) + ' to go.';
+      : fmtWait(you.waitMin) + ' to go.';
   }
 
   el.note.innerHTML = ahead === 0
