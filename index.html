@@ -625,6 +625,46 @@ input{font-family:inherit}
 .row .row-wa svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .btn-wa{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin:0 0 10px}
 .btn-wa svg{width:18px;height:18px;stroke:var(--blue-deep);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+/* ---------- pin gate ---------- */
+.gate{
+  position:fixed;
+  inset:0;
+  z-index:60;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:24px;
+  background:linear-gradient(180deg,#F5FAFD 0%,var(--bg) 40%,var(--bg-deep) 100%);
+}
+.gate[hidden]{display:none}
+.gate-card{
+  width:100%;
+  max-width:340px;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--r-lg);
+  box-shadow:var(--shadow-md);
+  padding:22px 20px 20px;
+}
+.gate-card h2{margin:6px 0 0;font-size:19px;font-weight:600;letter-spacing:-.01em}
+.gate-sub{margin:6px 0 16px;font-size:13px;color:var(--ink-faint);line-height:1.45}
+.gate-in{
+  display:block;
+  width:100%;
+  height:54px;
+  margin-bottom:10px;
+  border:1px solid var(--line-strong);
+  border-radius:var(--r-md);
+  background:#FBFDFE;
+  color:var(--ink);
+  font-size:21px;
+  font-weight:550;
+  letter-spacing:.28em;
+  text-align:center;
+  font-variant-numeric:tabular-nums;
+}
+.gate-in:focus{outline:none;border-color:var(--blue);background:#fff;box-shadow:0 0 0 3px var(--blue-soft)}
+.gate-err{min-height:18px;font-size:12.5px;color:#B4574A;margin:2px 0 8px}
 </style>
 </head>
 <body>
@@ -697,6 +737,18 @@ input{font-family:inherit}
 </div>
 
 <div class="toast" id="toast"></div>
+
+<div class="gate" id="gate" hidden>
+  <div class="gate-card">
+    <div class="eyebrow">Reception</div>
+    <h2 id="gateTitle">Enter the clinic PIN</h2>
+    <p class="gate-sub" id="gateSub">This phone stays unlocked until you clear it.</p>
+    <input class="gate-in" id="gatePin" type="tel" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN" aria-label="Clinic PIN">
+    <input class="gate-in" id="gatePin2" type="tel" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="repeat PIN" aria-label="Repeat the PIN" hidden>
+    <div class="gate-err" id="gateErr"></div>
+    <button class="btn-primary" id="gateGo" type="button">Unlock</button>
+  </div>
+</div>
 
 <div class="backdrop" id="backdrop"></div>
 <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -846,16 +898,20 @@ function snapshot(s) {
     patients: JSON.parse(JSON.stringify(s.patients)),
   };
 }
-/* remote transport, unused until CONFIG.mode = 'remote' */
+/* remote transport: every read and write carries the clinic PIN */
 async function request(action, body) {
   // Reads are a GET; every change is a POST, whether or not it carries fields.
   const writing = action !== 'state';
-  const url = writing ? CONFIG.appsScriptUrl : CONFIG.appsScriptUrl + '?action=state';
+  const key = savedPin();
+  const url = writing
+    ? CONFIG.appsScriptUrl
+    : CONFIG.appsScriptUrl + '?action=state&key=' + encodeURIComponent(key) + '&_=' + Date.now();
   const opts = writing
-    ? { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, ...(body || {}) }) }
-    : { method: 'GET' };
+    ? { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, key: key, ...(body || {}) }) }
+    : { method: 'GET', cache: 'no-store' };
   const res = await fetch(url, opts);
   const data = await res.json();
+  if (data && data.error === 'locked') { lockOut(); throw new Error('locked'); }
   if (!data || data.error || !Array.isArray(data.patients)) {
     throw new Error((data && data.error) || 'the Sheet sent something unexpected');
   }
@@ -877,6 +933,8 @@ const el = {
   rcptToken: $('rcptToken'), rcptName: $('rcptName'), toast: $('toast'), saving: $('saving'),
   fu: $('fu'), fuWhen: $('fuWhen'),
   docPill: $('docPill'), docLabel: $('docLabel'), btnWa: $('btnWa'),
+  gate: $('gate'), gateTitle: $('gateTitle'), gateSub: $('gateSub'),
+  gatePin: $('gatePin'), gatePin2: $('gatePin2'), gateErr: $('gateErr'), gateGo: $('gateGo'),
 };
 
 let state = blank();          // what the screen shows
@@ -1276,6 +1334,96 @@ el.inPhone.addEventListener('input', () => {
   if (el.inPhone.value !== d) el.inPhone.value = d;
 });
 
+/* ---------- the PIN gate ---------- */
+const PIN_KEY = 'clinic.queue.pin';
+let unlocked = false;
+let gateMode = 'unlock';
+let timersOn = false;
+
+function savedPin() { try { return localStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; } }
+function savePin(v) { try { if (v) localStorage.setItem(PIN_KEY, v); else localStorage.removeItem(PIN_KEY); } catch (e) {} }
+
+function showGate(mode) {
+  gateMode = mode;
+  el.gate.hidden = false;
+  el.gateTitle.textContent = mode === 'setup' ? 'Set the clinic PIN' : 'Enter the clinic PIN';
+  el.gateSub.textContent = mode === 'setup'
+    ? 'Choose 4 to 8 digits. This phone remembers it, and the Sheet checks it.'
+    : 'This phone stays unlocked until you clear it.';
+  el.gatePin.value = '';
+  el.gatePin2.value = '';
+  el.gatePin2.hidden = mode !== 'setup';
+  el.gateErr.textContent = '';
+  el.gateGo.textContent = mode === 'setup' ? 'Save PIN' : 'Unlock';
+  setTimeout(() => el.gatePin.focus(), 200);
+}
+
+function hideGate() { el.gate.hidden = true; unlocked = true; }
+function gateErr(msg) { el.gateErr.textContent = msg; }
+
+function lockOut() {
+  unlocked = false;
+  savePin('');
+  showGate('unlock');
+}
+
+async function post(action, body) {
+  const res = await fetch(CONFIG.appsScriptUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ action: action }, body || {})),
+  });
+  return res.json();
+}
+
+async function startQueue() {
+  const cached = cacheLoad();
+  if (cached) {
+    state = cached.state;
+    undoStack = [];
+    render();
+  }
+  await refresh(!!cached);
+  if (!unlocked) return;
+  if (!timersOn) {
+    timersOn = true;
+    setInterval(() => refresh(true), 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true); });
+  }
+}
+
+el.gateGo.addEventListener('click', async () => {
+  const pin = digits(el.gatePin.value);
+  el.gateGo.disabled = true;
+  try {
+    if (gateMode === 'setup') {
+      const again = digits(el.gatePin2.value);
+      if (pin.length < 4) { gateErr('Use at least 4 digits'); return; }
+      if (pin !== again) { gateErr('The two PINs do not match'); return; }
+      const d = await post('setPin', { pin: pin });
+      if (!d || d.error) { gateErr((d && d.error) || 'Could not save the PIN'); return; }
+    } else {
+      if (!pin) { gateErr('Type the PIN'); return; }
+      const d = await post('login', { pin: pin });
+      if (!d || d.error) { gateErr('Wrong PIN'); return; }
+    }
+    savePin(pin);
+    hideGate();
+    await startQueue();
+  } catch (err) {
+    gateErr('Could not reach the Sheet. Try again.');
+  } finally {
+    el.gateGo.disabled = false;
+  }
+});
+el.gatePin.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  if (gateMode === 'setup' && !el.gatePin2.hidden) el.gatePin2.focus();
+  else el.gateGo.click();
+});
+el.gatePin2.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); el.gateGo.click(); } });
+
 /* ---------- clock ---------- */
 function tickClock() {
   const now = new Date();
@@ -1286,16 +1434,21 @@ function tickClock() {
 /* ---------- boot ---------- */
 (async function boot() {
   tickClock();
-  const cached = cacheLoad();
-  if (cached) {
-    state = cached.state;
-    undoStack = [];
-    render();
-  }
-  await refresh(!!cached);
   setInterval(tickClock, 15000);
-  setInterval(() => refresh(true), 30000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true); });
+
+  /* ask the Sheet whether a PIN exists yet, then keep the queue behind it */
+  let pinSet = true;
+  try {
+    const r = await fetch(CONFIG.appsScriptUrl + '?action=pinstate&_=' + Date.now(), { cache: 'no-store' });
+    const d = await r.json();
+    if (d && typeof d.pinSet === 'boolean') pinSet = d.pinSet;
+  } catch (e) {}
+
+  if (!pinSet) { showGate('setup'); return; }
+  if (!savedPin()) { showGate('unlock'); return; }
+
+  unlocked = true;
+  await startQueue();
 })();
 
 </script>
