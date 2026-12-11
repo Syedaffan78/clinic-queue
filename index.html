@@ -584,29 +584,62 @@ input{font-family:inherit}
   .stat{padding:10px 20px 12px}
 }
 /* ---------- doctor status ---------- */
-.doc-pill{
+.docbar{
   display:flex;
-  align-items:center;
-  gap:8px;
-  margin:0 0 12px;
-  padding:9px 13px;
+  gap:6px;
+  margin:0 0 10px;
+  flex-wrap:wrap;
+}
+.doc-chip{
+  flex:1 1 0;
+  min-width:0;
+  padding:9px 6px;
   border-radius:999px;
   background:var(--surface);
   border:1px solid var(--line);
   box-shadow:var(--shadow-sm);
-  font-size:13px;
+  font-size:12.5px;
   font-weight:600;
-  letter-spacing:.005em;
   color:var(--ink-soft);
-  text-align:left;
+  white-space:nowrap;
   transition:background .16s var(--ease), color .16s var(--ease), border-color .16s var(--ease), transform .16s var(--ease);
 }
-.doc-pill:active{transform:scale(.985)}
-.doc-pill .doc-dot{width:8px;height:8px;border-radius:50%;background:#B4C6D0;flex:0 0 auto;transition:background .16s var(--ease)}
-.doc-pill.on{background:var(--sage);border-color:#D5E6D8;color:var(--sage-ink)}
-.doc-pill.on .doc-dot{background:#4E9A6E;box-shadow:0 0 0 3px rgba(78,154,110,.16)}
-.doc-pill .doc-hint{margin-left:auto;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint)}
-.doc-pill.on .doc-hint{color:#6E8F7B}
+.doc-chip:active{transform:scale(.97)}
+.doc-chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.doc-chip.on[data-state="break"],.doc-chip.on[data-state="ward"]{background:#B4763F;border-color:#B4763F}
+.doc-chip.on[data-state="done"]{background:#7C8F9B;border-color:#7C8F9B}
+.doc-when{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin:0 0 10px;
+  padding:8px 12px;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--r-md);
+  font-size:12.5px;
+  color:var(--ink-soft);
+}
+.doc-when[hidden]{display:none}
+.doc-time{
+  font:inherit;
+  font-size:14px;
+  padding:6px 8px;
+  border:1px solid var(--line-strong);
+  border-radius:10px;
+  background:#FBFDFE;
+  color:var(--ink);
+}
+.doc-when .mini-save{
+  margin-left:auto;
+  font:inherit;
+  font-size:12.5px;
+  font-weight:600;
+  padding:7px 14px;
+  border-radius:999px;
+  background:var(--blue);
+  color:#fff;
+}
 
 /* ---------- send on whatsapp ---------- */
 .row .row-wa{
@@ -729,11 +762,17 @@ input{font-family:inherit}
     </div>
   </header>
 
-  <button class="doc-pill" id="docPill" type="button" aria-pressed="false">
-    <span class="doc-dot"></span>
-    <span id="docLabel">Doctor not in OPD yet</span>
-    <span class="doc-hint">tap to change</span>
-  </button>
+  <div class="docbar" id="docBar">
+    <button class="doc-chip" type="button" data-state="in">In OPD</button>
+    <button class="doc-chip" type="button" data-state="break">On break</button>
+    <button class="doc-chip" type="button" data-state="ward">In the ward</button>
+    <button class="doc-chip" type="button" data-state="done">Done today</button>
+  </div>
+  <div class="doc-when" id="docWhen" hidden>
+    <span>Back at</span>
+    <input class="doc-time" id="docTime" type="time" aria-label="Back at">
+    <button class="mini-save" id="docTimeSave" type="button">Save</button>
+  </div>
 
   <section class="serving" aria-live="polite">
     <div class="eyebrow">In OPD</div>
@@ -1005,7 +1044,8 @@ const el = {
   btnSave: $('btnSave'), btnCancel: $('btnCancel'), btnAnother: $('btnAnother'), btnDone: $('btnDone'),
   rcptToken: $('rcptToken'), rcptName: $('rcptName'), toast: $('toast'), saving: $('saving'),
   fu: $('fu'), fuWhen: $('fuWhen'),
-  docPill: $('docPill'), docLabel: $('docLabel'), btnWa: $('btnWa'),
+  docBar: $('docBar'), docWhen: $('docWhen'), docTime: $('docTime'), docTimeSave: $('docTimeSave'),
+  btnWa: $('btnWa'),
   gate: $('gate'), gateTitle: $('gateTitle'), gateSub: $('gateSub'),
   gatePin: $('gatePin'), gatePin2: $('gatePin2'), gateErr: $('gateErr'), gateGo: $('gateGo'),
   todayLine: $('todayLine'), btnSendDoctor: $('btnSendDoctor'), btnDoctorNum: $('btnDoctorNum'),
@@ -1196,10 +1236,15 @@ function render() {
   const waiting = waitingOf(state);
 
   /* doctor status comes from the Sheet, so every phone shows the same thing */
-  const doctorIn = !!(state.doctor && state.doctor.inOpd);
-  el.docPill.classList.toggle('on', doctorIn);
-  el.docPill.setAttribute('aria-pressed', doctorIn ? 'true' : 'false');
-  el.docLabel.textContent = doctorIn ? 'Doctor is in OPD' : 'Doctor not in OPD yet';
+  const docState = (state.doctor && state.doctor.state) || 'done';
+  el.docBar.querySelectorAll('.doc-chip').forEach(b => {
+    b.classList.toggle('on', b.dataset.state === docState);
+  });
+  el.docWhen.hidden = docState !== 'break';
+  if (docState === 'break') {
+    const back = state.doctor && state.doctor.backAt;
+    el.docTime.value = back ? clockValue(new Date(back)) : '';
+  }
 
   el.token.textContent = serving ? pad3(serving.token) : '—';
   el.token.classList.toggle('dim', !serving);
@@ -1368,16 +1413,22 @@ function closeSheet() {
 }
 
 /* ---------- doctor status (reception owns it, patients only read it) ---------- */
-function toggleDoctor() {
+function clockValue(d) {
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+function setDoctorState(next, backAt) {
   const before = clone(state);
-  const next = !(state.doctor && state.doctor.inOpd);
-  state.doctor = { inOpd: next, at: Date.now() };
+  const label = { in: 'Doctor is in OPD', break: 'Doctor on break', ward: 'Doctor in the ward', done: 'Done for today' };
+  state.doctor = { state: next, inOpd: next === 'in', at: Date.now(), backAt: backAt || null };
   render();
   pending += 1;
   savingHint();
   chain = chain.then(async () => {
     try {
-      const server = await request('setDoctor', { value: next });
+      const body = { value: next };
+      if (backAt) body.backAt = backAt;
+      const server = await request('setDoctor', body);
       confirmed = server;
       if (pending === 1) { state = server; syncUndo(server); cacheSave(); render(); }
     } catch (err) {
@@ -1389,7 +1440,7 @@ function toggleDoctor() {
       savingHint();
     }
   });
-  toast(next ? 'Doctor is in OPD' : 'Doctor not in OPD yet');
+  toast(label[next] || 'Saved');
 }
 
 /* ---------- closing message to the doctor ---------- */
@@ -1441,7 +1492,23 @@ el.btnSaveDoctor.addEventListener('click', () => {
   });
 });
 
-el.docPill.addEventListener('click', toggleDoctor);
+el.docBar.addEventListener('click', e => {
+  const b = e.target.closest('.doc-chip');
+  if (!b) return;
+  const next = b.dataset.state;
+  const cur = (state.doctor && state.doctor.state) || 'done';
+  if (next === cur) return;
+  setDoctorState(next, next === 'break' ? (state.doctor && state.doctor.backAt) || null : null);
+});
+
+el.docTimeSave.addEventListener('click', () => {
+  const v = el.docTime.value;
+  if (!v) { toast('Pick the time they are back'); return; }
+  const bits = v.split(':').map(Number);
+  const d = new Date();
+  d.setHours(bits[0], bits[1], 0, 0);
+  setDoctorState('break', d.getTime());
+});
 /* The screen draws a new patient before the Sheet answers, and the Sheet
    gives it the id that counts. So the link is built from the token, once the
    write has landed, never from the row that was drawn a second earlier. */
