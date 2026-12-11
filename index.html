@@ -789,6 +789,32 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 .shell{height:auto;min-height:100dvh}
 .queue{min-height:150px}
 .list{max-height:none;overflow-x:hidden}
+
+/* ---------- the three actions stay pinned to the bottom of the screen ----------
+   Call next patient, Add patient and Undo are always in reach: no scrolling
+   mid-rush. The bar floats over the page on a soft fade so the queue can still
+   scroll behind it, and the page carries padding so nothing is ever hidden
+   under it. */
+.shell{padding-bottom:calc(164px + env(safe-area-inset-bottom))}
+.actions{
+  position:fixed;
+  left:0;
+  right:0;
+  bottom:0;
+  z-index:35;
+  width:100%;
+  max-width:520px;
+  margin:0 auto;
+  padding:10px 16px calc(12px + env(safe-area-inset-bottom));
+  background:linear-gradient(180deg, rgba(231,241,248,0) 0%, rgba(231,241,248,.94) 22%, #E7F1F8 100%);
+}
+.actions::before{
+  content:"";
+  position:absolute;
+  left:0;right:0;top:-30px;height:30px;
+  background:linear-gradient(180deg, rgba(231,241,248,0), rgba(231,241,248,.7));
+  pointer-events:none;
+}
 </style>
 </head>
 <body>
