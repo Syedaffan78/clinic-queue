@@ -763,6 +763,22 @@ input{font-family:inherit}
 }
 .gate-in:focus{outline:none;border-color:var(--blue);background:#fff;box-shadow:0 0 0 3px var(--blue-soft)}
 .gate-err{min-height:18px;font-size:12.5px;color:#B4574A;margin:2px 0 8px}
+.pin-wrap{position:relative;display:block}
+.pin-wrap[hidden]{display:none}
+.pin-wrap .gate-in{padding-right:60px;padding-left:60px}
+.eye{
+  position:absolute;right:4px;top:0;
+  width:52px;height:54px;
+  display:flex;align-items:center;justify-content:center;
+  border:0;background:transparent;border-radius:12px;
+  color:#5A7180;cursor:pointer;-webkit-tap-highlight-color:transparent;
+}
+.eye:active{background:rgba(20,60,90,.07)}
+.eye:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.eye svg{width:23px;height:23px;display:block;pointer-events:none}
+.eye .eye-off{display:none}
+.eye.on .eye-on{display:none}
+.eye.on .eye-off{display:block}
 </style>
 </head>
 <body>
@@ -863,8 +879,20 @@ input{font-family:inherit}
     <div class="eyebrow">Reception</div>
     <h2 id="gateTitle">Enter the clinic PIN</h2>
     <p class="gate-sub" id="gateSub">This phone stays unlocked until you clear it.</p>
-    <input class="gate-in" id="gatePin" type="tel" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN" aria-label="Clinic PIN">
-    <input class="gate-in" id="gatePin2" type="tel" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="repeat PIN" aria-label="Repeat the PIN" hidden>
+    <div class="pin-wrap">
+      <input class="gate-in" id="gatePin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN" aria-label="Clinic PIN">
+      <button type="button" class="eye" data-for="gatePin" aria-label="Show PIN" aria-pressed="false">
+        <svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 12S5.6 5.5 12 5.5 22.2 12 22.2 12 18.4 18.5 12 18.5 1.8 12 1.8 12Z"/><circle cx="12" cy="12" r="3.2"/></svg>
+        <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 12S5.6 5.5 12 5.5 22.2 12 22.2 12 18.4 18.5 12 18.5 1.8 12 1.8 12Z"/><circle cx="12" cy="12" r="3.2"/><path d="M3.5 20.5 20.5 3.5"/></svg>
+      </button>
+    </div>
+    <div class="pin-wrap" id="gatePin2Wrap" hidden>
+      <input class="gate-in" id="gatePin2" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="repeat PIN" aria-label="Repeat the PIN">
+      <button type="button" class="eye" data-for="gatePin2" aria-label="Show PIN" aria-pressed="false">
+        <svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 12S5.6 5.5 12 5.5 22.2 12 22.2 12 18.4 18.5 12 18.5 1.8 12 1.8 12Z"/><circle cx="12" cy="12" r="3.2"/></svg>
+        <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 12S5.6 5.5 12 5.5 22.2 12 22.2 12 18.4 18.5 12 18.5 1.8 12 1.8 12Z"/><circle cx="12" cy="12" r="3.2"/><path d="M3.5 20.5 20.5 3.5"/></svg>
+      </button>
+    </div>
     <div class="gate-err" id="gateErr"></div>
     <button class="btn-primary" id="gateGo" type="button">Unlock</button>
   </div>
@@ -1624,10 +1652,37 @@ function showGate(mode) {
   el.gatePin.value = '';
   el.gatePin2.value = '';
   el.gatePin2.hidden = mode !== 'setup';
+  document.getElementById('gatePin2Wrap').hidden = mode !== 'setup';
+  hideAllPins();
   el.gateErr.textContent = '';
   el.gateGo.textContent = mode === 'setup' ? 'Save PIN' : 'Unlock';
   setTimeout(() => el.gatePin.focus(), 200);
 }
+
+/* the PIN boxes are dots by default; the eye beside each one shows and hides them */
+function hideAllPins() {
+  document.querySelectorAll('.pin-wrap .eye').forEach(b => {
+    const inp = document.getElementById(b.getAttribute('data-for'));
+    if (!inp) return;
+    inp.type = 'password';
+    b.classList.remove('on');
+    b.setAttribute('aria-label', 'Show PIN');
+    b.setAttribute('aria-pressed', 'false');
+  });
+}
+
+document.querySelectorAll('.pin-wrap .eye').forEach(b => {
+  b.addEventListener('click', () => {
+    const inp = document.getElementById(b.getAttribute('data-for'));
+    if (!inp) return;
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    b.classList.toggle('on', show);
+    b.setAttribute('aria-label', show ? 'Hide PIN' : 'Show PIN');
+    b.setAttribute('aria-pressed', show ? 'true' : 'false');
+    inp.focus();
+  });
+});
 
 function hideGate() { el.gate.hidden = true; unlocked = true; }
 function gateErr(msg) { el.gateErr.textContent = msg; }
