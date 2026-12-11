@@ -54,7 +54,7 @@ body{
 .top h1{margin:0;font-size:16px;font-weight:600;letter-spacing:-.01em;line-height:1.2}
 .top .sub{margin:3px 0 0;font-size:12.5px;color:var(--ink-faint);letter-spacing:.01em}
 .live{
-  display:flex;align-items:center;gap:6px;
+  display:flex;align-items:center;justify-content:flex-end;gap:6px;
   font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;
   color:var(--ink-faint);padding-top:3px;white-space:nowrap;
 }
@@ -67,7 +67,8 @@ body{
 .live.off{color:#9C6B4A}
 .live.off .dot{background:#C98A5E}
 
-.langs{display:flex;gap:4px;margin-left:auto;margin-right:8px;padding-top:1px}
+.topcol{display:flex;flex-direction:column;align-items:flex-end;gap:7px}
+.langs{display:flex;gap:4px}
 .langs button{
   font:inherit;font-size:11.5px;font-weight:600;
   padding:5px 9px;border-radius:999px;
@@ -148,11 +149,13 @@ body{
       <h1 id="title">OPD queue</h1>
       <p class="sub" id="sub">Live · updates by itself</p>
     </div>
-    <div class="langs" id="langs">
-      <button type="button" data-lang="en" class="on">EN</button>
-      <button type="button" data-lang="kn">ಕನ್ನಡ</button>
+    <div class="topcol">
+      <div class="langs" id="langs">
+        <button type="button" data-lang="en" class="on">EN</button>
+        <button type="button" data-lang="kn">ಕನ್ನಡ</button>
+      </div>
+      <div class="live" id="live"><span class="dot"></span><span id="liveText">connecting</span></div>
     </div>
-    <div class="live" id="live"><span class="dot"></span><span id="liveText">connecting</span></div>
   </header>
 
   <section class="card now">
