@@ -583,6 +583,48 @@ input{font-family:inherit}
   .stats{margin-top:12px}
   .stat{padding:10px 20px 12px}
 }
+/* ---------- doctor status ---------- */
+.doc-pill{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin:0 0 12px;
+  padding:9px 13px;
+  border-radius:999px;
+  background:var(--surface);
+  border:1px solid var(--line);
+  box-shadow:var(--shadow-sm);
+  font-size:13px;
+  font-weight:600;
+  letter-spacing:.005em;
+  color:var(--ink-soft);
+  text-align:left;
+  transition:background .16s var(--ease), color .16s var(--ease), border-color .16s var(--ease), transform .16s var(--ease);
+}
+.doc-pill:active{transform:scale(.985)}
+.doc-pill .doc-dot{width:8px;height:8px;border-radius:50%;background:#B4C6D0;flex:0 0 auto;transition:background .16s var(--ease)}
+.doc-pill.on{background:var(--sage);border-color:#D5E6D8;color:var(--sage-ink)}
+.doc-pill.on .doc-dot{background:#4E9A6E;box-shadow:0 0 0 3px rgba(78,154,110,.16)}
+.doc-pill .doc-hint{margin-left:auto;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint)}
+.doc-pill.on .doc-hint{color:#6E8F7B}
+
+/* ---------- send on whatsapp ---------- */
+.row .row-wa{
+  flex:0 0 auto;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:34px;
+  height:34px;
+  margin:-6px -2px -6px 0;
+  border-radius:10px;
+  color:var(--blue);
+  transition:background .16s var(--ease), color .16s var(--ease), transform .16s var(--ease);
+}
+.row .row-wa:active{transform:scale(.94);background:var(--blue-soft);color:var(--blue-deep)}
+.row .row-wa svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.btn-wa{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin:0 0 10px}
+.btn-wa svg{width:18px;height:18px;stroke:var(--blue-deep);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 </style>
 </head>
 <body>
@@ -599,6 +641,12 @@ input{font-family:inherit}
       <span class="saving" id="saving">saving</span>
     </div>
   </header>
+
+  <button class="doc-pill" id="docPill" type="button" aria-pressed="false">
+    <span class="doc-dot"></span>
+    <span id="docLabel">Doctor not in OPD yet</span>
+    <span class="doc-hint">tap to change</span>
+  </button>
 
   <section class="serving" aria-live="polite">
     <div class="eyebrow">In OPD</div>
@@ -679,6 +727,10 @@ input{font-family:inherit}
     <div class="rcpt-token" id="rcptToken">—</div>
     <p class="rcpt-name" id="rcptName"></p>
     <p class="rcpt-note" id="rcptNote">Tell the patient their token number. They can wait outside.</p>
+    <button class="btn-secondary btn-wa" id="btnWa" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10.5 13.5"/><path d="M21 3 14.5 21l-4-7.5L3 9.5 21 3z"/></svg>
+      Send on WhatsApp
+    </button>
     <div class="rcpt-actions">
       <button class="btn-secondary" id="btnAnother">Add another</button>
       <button class="btn-primary" id="btnDone">Done</button>
@@ -708,7 +760,7 @@ const CONFIG = {
   mode: 'remote',             // 'local' | 'remote'
   appsScriptUrl: 'https://script.google.com/macros/s/AKfycbwZcmBZ5oXE43DT1qlLhZtsn_ksjp8PmjmnIxeGPeeuDGVixhdEog7KyrX1bOoFmWOcWg/exec',
   storageKey: 'clinic.queue.v1',
-  cacheKey: 'clinic.queue.cache.v2',
+  cacheKey: 'clinic.queue.cache.v4',
   undoLimit: 25,
 };
 
@@ -824,6 +876,7 @@ const el = {
   btnSave: $('btnSave'), btnCancel: $('btnCancel'), btnAnother: $('btnAnother'), btnDone: $('btnDone'),
   rcptToken: $('rcptToken'), rcptName: $('rcptName'), toast: $('toast'), saving: $('saving'),
   fu: $('fu'), fuWhen: $('fuWhen'),
+  docPill: $('docPill'), docLabel: $('docLabel'), btnWa: $('btnWa'),
 };
 
 let state = blank();          // what the screen shows
@@ -848,21 +901,18 @@ function cacheLoad() {
   } catch (e) { return null; }
 }
 function savingHint() { if (el.saving) el.saving.classList.toggle('on', pending > 0); }
+/* The Sheet owns the undo history. The page only mirrors how many steps are
+   left, so the Undo button is lit exactly when the Sheet can step back. */
 function syncUndo(server) {
-  const depth = server && Array.isArray(server.undo) ? server.undo.length : 0;
-  undoStack = undoStack.slice(-depth);
-  state.undo = server && Array.isArray(server.undo) ? server.undo : undoStack.map(u => ({ at: u.at }));
+  undoStack = [];
+  state.undo = server && Array.isArray(server.undo) ? server.undo : [];
 }
 
 /* Screen first, Sheet after. One write at a time, so the Sheet sees them in order. */
 function commit(action, body, localNext) {
   const before = clone(state);
-  const beforeUndo = undoStack.slice();
 
   state = localNext(clone(state));
-  undoStack.push(snapshot(before));
-  if (undoStack.length > CONFIG.undoLimit) undoStack.shift();
-  state.undo = undoStack.map(u => ({ at: u.at }));
   cacheSave();
   render();
 
@@ -880,7 +930,6 @@ function commit(action, body, localNext) {
       }
     } catch (err) {
       state = before;
-      undoStack = beforeUndo;
       cacheSave();
       render();
       toast('Could not save that. The screen went back.');
@@ -892,35 +941,28 @@ function commit(action, body, localNext) {
   return chain;
 }
 
+/* One tap = one step back, and the Sheet decides which step. The page keeps
+   no history of its own, so a phone opened today can never undo yesterday's
+   queue, and a tap can never skip two actions at once. */
 function doUndo() {
-  const prev = undoStack[undoStack.length - 1];
-  if (!prev) { toast('Nothing to undo'); return; }
-  const before = clone(state);
-  const beforeUndo = undoStack.slice();
-
-  undoStack.pop();
-  state = Object.assign(clone(prev), { undo: undoStack.map(u => ({ at: u.at })) });
-  cacheSave();
-  render();
+  if (!(state.undo && state.undo.length)) { toast('Nothing to undo'); return; }
 
   pending += 1;
   savingHint();
   chain = chain.then(async () => {
     try {
-      if (CONFIG.mode === 'local') {
-        write(state);
-        confirmed = state;
-      } else {
-        const server = await request('undo');
-        confirmed = server;
-        if (pending === 1) { state = server; syncUndo(server); cacheSave(); render(); }
-      }
-    } catch (err) {
-      state = before;
-      undoStack = beforeUndo;
+      const server = await request('undo');
+      confirmed = server;
+      state = server;
+      syncUndo(server);
       cacheSave();
       render();
-      toast('Could not undo. The screen went back.');
+      pulseToken();
+      const s = servingOf(state);
+      toast(s ? 'One step back · in OPD ' + pad3(s.token) + ' · ' + s.name : 'One step back');
+    } catch (err) {
+      const msg = String((err && err.message) || '');
+      toast(/nothing to undo/i.test(msg) ? 'Nothing left to undo today' : 'Could not undo. Try again.');
     } finally {
       pending -= 1;
       savingHint();
@@ -976,6 +1018,34 @@ function canFollowUp() {
 const waitingOf = s => s.patients.filter(p => p.status === 'waiting').sort((a, b) => a.token - b.token);
 const servingOf = s => s.patients.find(p => p.id === s.servingId) || null;
 
+/* ---------- the patient's own link, and the WhatsApp message ---------- */
+function liveBase() {
+  return location.origin + location.pathname.replace(/[^/]*$/, '');
+}
+function liveUrl(p) {
+  return liveBase() + 'live.html?id=' + encodeURIComponent(p.id) + '&t=' + p.token;
+}
+/* The Sheet keeps the number as 91XXXXXXXXXX; wa.me wants digits only. */
+function waNumber(p) {
+  const d = digits(p.phone);
+  if (d.length === 10) return '91' + d;
+  if (d.length === 11 && d.charAt(0) === '0') return '91' + d.slice(1);
+  return d;
+}
+function waText(p) {
+  const first = String(p.name || '').trim().split(/\s+/)[0] || 'Hello';
+  return first + ', your token today is ' + pad3(p.token) + '.\n'
+    + 'Follow the live queue here: ' + liveUrl(p) + '\n'
+    + 'The page shows which token is in OPD now, and how many are ahead of you.';
+}
+function sendOnWhatsApp(p) {
+  if (!p) return;
+  const num = waNumber(p);
+  if (num.length < 10) { toast('No mobile number saved for ' + p.name); return; }
+  const url = 'https://wa.me/' + num + '?text=' + encodeURIComponent(waText(p));
+  window.open(url, '_blank');
+}
+
 function minsAgo(ts) {
   const m = Math.floor((Date.now() - ts) / 60000);
   if (m < 1) return 'just now';
@@ -991,6 +1061,12 @@ function waited(ts) {
 function render() {
   const serving = servingOf(state);
   const waiting = waitingOf(state);
+
+  /* doctor status comes from the Sheet, so every phone shows the same thing */
+  const doctorIn = !!(state.doctor && state.doctor.inOpd);
+  el.docPill.classList.toggle('on', doctorIn);
+  el.docPill.setAttribute('aria-pressed', doctorIn ? 'true' : 'false');
+  el.docLabel.textContent = doctorIn ? 'Doctor is in OPD' : 'Doctor not in OPD yet';
 
   el.token.textContent = serving ? pad3(serving.token) : '—';
   el.token.classList.toggle('dim', !serving);
@@ -1017,10 +1093,14 @@ function render() {
         '<span class="chip">' + pad3(p.token) + '</span>' +
         '<span class="name"></span>' +
         '<span class="wait">' + waited(p.addedAt) + '</span>' +
+        '<button class="row-wa" type="button" aria-label="Send token on WhatsApp" title="Send token on WhatsApp">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10.5 13.5"/><path d="M21 3 14.5 21l-4-7.5L3 9.5 21 3z"/></svg>' +
+        '</button>' +
         '<button class="row-del" type="button" aria-label="Remove patient">' +
           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>' +
         '</button>';
       li.querySelector('.name').textContent = p.name;
+      li.querySelector('.row-wa').addEventListener('click', () => sendOnWhatsApp(p));
       li.querySelector('.row-del').addEventListener('click', () => askRemove(li, p));
       el.list.appendChild(li);
     });
@@ -1096,11 +1176,7 @@ el.fu.addEventListener('click', e => {
 });
 
 el.btnUndo.addEventListener('click', () => {
-  if (!undoStack.length) return;
   doUndo();
-  pulseToken();
-  const s = servingOf(state);
-  toast(s ? 'Back to ' + pad3(s.token) + ' · ' + s.name : 'Undone');
 });
 
 /* ---------- add patient sheet ---------- */
@@ -1121,6 +1197,34 @@ function closeSheet() {
   el.inName.blur();
   el.inPhone.blur();
 }
+
+/* ---------- doctor status (reception owns it, patients only read it) ---------- */
+function toggleDoctor() {
+  const before = clone(state);
+  const next = !(state.doctor && state.doctor.inOpd);
+  state.doctor = { inOpd: next, at: Date.now() };
+  render();
+  pending += 1;
+  savingHint();
+  chain = chain.then(async () => {
+    try {
+      const server = await request('setDoctor', { value: next });
+      confirmed = server;
+      if (pending === 1) { state = server; syncUndo(server); cacheSave(); render(); }
+    } catch (err) {
+      state = before;
+      render();
+      toast('Could not save the doctor status. Tap again.');
+    } finally {
+      pending -= 1;
+      savingHint();
+    }
+  });
+  toast(next ? 'Doctor is in OPD' : 'Doctor not in OPD yet');
+}
+
+el.docPill.addEventListener('click', toggleDoctor);
+el.btnWa.addEventListener('click', () => sendOnWhatsApp(receiptPatient));
 
 el.btnAdd.addEventListener('click', openSheet);
 el.btnCancel.addEventListener('click', closeSheet);
@@ -1145,6 +1249,8 @@ function validate() {
   return ok ? { name, phone } : null;
 }
 
+let receiptPatient = null;
+
 function submit() {
   const clean = validate();
   if (!clean) return;
@@ -1152,6 +1258,7 @@ function submit() {
   const fullPhone = '+91' + clean.phone;
   commit('addPatient', { name: clean.name, phone: fullPhone }, s => nextAdd(s, clean.name, fullPhone));
   const patient = state.patients[state.patients.length - 1];
+  receiptPatient = patient;
 
   el.rcptToken.textContent = pad3(patient.token);
   el.rcptName.textContent = patient.name + '  ·  ' + before + ' ahead in queue';
@@ -1182,7 +1289,7 @@ function tickClock() {
   const cached = cacheLoad();
   if (cached) {
     state = cached.state;
-    undoStack = Array.isArray(cached.undo) ? cached.undo : [];
+    undoStack = [];
     render();
   }
   await refresh(!!cached);
