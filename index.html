@@ -686,6 +686,24 @@ input{font-family:inherit}
   border:1px solid #DDEBF4;
 }
 .row .back:active{transform:scale(.96)}
+.lang-select{
+  width:100%;
+  height:52px;
+  padding:0 14px;
+  font:inherit;
+  font-size:15px;
+  color:var(--ink);
+  background:#FBFDFE;
+  border:1px solid var(--line-strong);
+  border-radius:var(--r-md);
+  appearance:none;
+  -webkit-appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%235A7180' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right 14px center;
+}
+.lang-select:focus{outline:none;border-color:var(--blue);background-color:#fff}
+
 /* ---------- today's numbers ---------- */
 .today{
   margin:0 0 12px;
@@ -872,6 +890,13 @@ input{font-family:inherit}
       </div>
       <div class="err" id="errPhone">Enter a 10-digit mobile number starting with 6, 7, 8 or 9</div>
     </div>
+    <div class="field">
+      <label for="inLang">Message language</label>
+      <select id="inLang" class="lang-select" aria-label="Message language">
+        <option value="en">English</option>
+        <option value="kn">ಕನ್ನಡ (Kannada)</option>
+      </select>
+    </div>
     <button class="btn-primary" id="btnSave">Add to queue</button>
     <button class="sheet-close" id="btnCancel">Cancel</button>
   </div>
@@ -923,12 +948,13 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const byToken = (a, b) => a.token - b.token;
 const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-function nextAdd(s, name, phone) {
+function nextAdd(s, name, phone, lang) {
   const n = clone(s);
   const t = n.patients.reduce((m, p) => Math.max(m, p.token || 0), 0) + 1;
   n.patients.push({
     id: newId(), token: t, name: name, phone: phone,
     addedAt: Date.now(), calledAt: null, doneAt: null, status: 'waiting', followUp: '',
+    lang: lang || 'en',
   });
   n.counter = t;
   return n;
@@ -1040,7 +1066,7 @@ const el = {
   clinicLine: $('clinicLine'),
   btnNext: $('btnNext'), btnAdd: $('btnAdd'), btnUndo: $('btnUndo'),
   sheet: $('sheet'), backdrop: $('backdrop'), formPanel: $('formPanel'), receiptPanel: $('receiptPanel'),
-  inName: $('inName'), inPhone: $('inPhone'), fName: $('fName'), fPhone: $('fPhone'),
+  inName: $('inName'), inPhone: $('inPhone'), fName: $('fName'), fPhone: $('fPhone'), inLang: $('inLang'),
   btnSave: $('btnSave'), btnCancel: $('btnCancel'), btnAnother: $('btnAnother'), btnDone: $('btnDone'),
   rcptToken: $('rcptToken'), rcptName: $('rcptName'), toast: $('toast'), saving: $('saving'),
   fu: $('fu'), fuWhen: $('fuWhen'),
@@ -1207,6 +1233,11 @@ function waNumber(p) {
 }
 function waText(p) {
   const first = String(p.name || '').trim().split(/\s+/)[0] || 'Hello';
+  if (p.lang === 'kn') {
+    return first + ', ಇಂದು ನಿಮ್ಮ ಟೋಕನ್ ' + pad3(p.token) + '.\n'
+      + 'ಸರದಿಯ ಸ್ಥಿತಿ ಇಲ್ಲಿ ನೋಡಿ: ' + liveUrl(p) + '\n'
+      + 'ಈಗ ಒಪಿಡಿಯಲ್ಲಿ ಯಾರಿದ್ದಾರೆ ಮತ್ತು ನಿಮ್ಮ ಮುಂದೆ ಎಷ್ಟು ಜನ ಇದ್ದಾರೆ ಎಂದು ಇದು ತೋರಿಸುತ್ತದೆ.';
+  }
   return first + ', your token today is ' + pad3(p.token) + '.\n'
     + 'Follow the live queue here: ' + liveUrl(p) + '\n'
     + 'The page shows which token is in OPD now, and how many are ahead of you.';
@@ -1399,6 +1430,7 @@ function openSheet() {
   el.receiptPanel.classList.remove('on');
   el.inName.value = '';
   el.inPhone.value = '';
+  el.inLang.value = 'en';
   el.fName.classList.remove('bad');
   el.fPhone.classList.remove('bad');
   el.backdrop.classList.add('open');
@@ -1550,7 +1582,9 @@ function submit() {
   if (!clean) return;
   const before = waitingOf(state).length;
   const fullPhone = '+91' + clean.phone;
-  commit('addPatient', { name: clean.name, phone: fullPhone }, s => nextAdd(s, clean.name, fullPhone));
+  const lang = el.inLang.value === 'kn' ? 'kn' : 'en';
+  commit('addPatient', { name: clean.name, phone: fullPhone, lang: lang },
+    s => nextAdd(s, clean.name, fullPhone, lang));
   const patient = state.patients[state.patients.length - 1];
   receiptPatient = patient;
   receiptToken = patient.token;
