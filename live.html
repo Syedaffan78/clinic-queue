@@ -260,6 +260,12 @@ function paint(d) {
     el.note.innerHTML = '';
     return;
   }
+  if (you.status === 'noshow') {
+    el.aheadLine.textContent = 'You were marked as not present.';
+    el.waitLine.textContent = 'Please go to the reception desk.';
+    el.note.innerHTML = '';
+    return;
+  }
   if (you.status === 'done') {
     el.aheadLine.textContent = 'You have been seen.';
     el.waitLine.textContent = 'This token is finished for today.';
