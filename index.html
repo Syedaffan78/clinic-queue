@@ -1445,7 +1445,7 @@ function render() {
 
   /* today's numbers, for the closing message */
   const seenN = state.seenToday || 0;
-  const aw = state.avgWait;
+  const aw = avgWaitToday(state);
   el.todayLine.innerHTML = aw
     ? 'About <b>' + aw + ' min</b> average wait today'
     : 'Average wait shows once a few patients are seen';
@@ -1453,7 +1453,49 @@ function render() {
   el.btnUndo.disabled = !(state.undo && state.undo.length);
   el.btnNext.disabled = !waiting.length;
   lastKey = boardKey(state);
+  fitBottomPadding();
 }
+
+
+/* The average wait comes from today's finished patients only.
+   A row with no times, or with times from another day, is skipped - old and
+   test rows must never drag the number up. Not enough rows means no number. */
+function avgWaitToday(s) {
+  const now = new Date();
+  const sameDay = ts => {
+    const d = new Date(ts);
+    return d.getFullYear() === now.getFullYear()
+      && d.getMonth() === now.getMonth()
+      && d.getDate() === now.getDate();
+  };
+  const mins = [];
+  (s.patients || []).forEach(p => {
+    if (p.status !== 'done') return;
+    if (!p.addedAt || !p.calledAt) return;
+    if (!sameDay(p.calledAt)) return;
+    const m = (p.calledAt - p.addedAt) / 60000;
+    if (!isFinite(m) || m < 0 || m > 480) return;
+    mins.push(m);
+  });
+  if (mins.length < 3) return 0;
+  return Math.max(1, Math.round(mins.reduce((a, b) => a + b, 0) / mins.length));
+}
+
+
+/* The pinned bar is measured after every draw, and the page is padded by exactly
+   that height plus the phone's home-bar inset, so the Today card and the send
+   button always scroll clear of it. Measuring beats guessing: the bar grows
+   when the safe area is tall. */
+function fitBottomPadding() {
+  const bar = document.querySelector('.actions');
+  const shell = document.querySelector('.shell');
+  if (!bar || !shell) return;
+  const h = bar.getBoundingClientRect().height;
+  if (!h) return;
+  shell.style.paddingBottom = Math.ceil(h + 16) + 'px';
+}
+window.addEventListener('resize', () => fitBottomPadding());
+window.addEventListener('orientationchange', () => setTimeout(fitBottomPadding, 250));
 
 function pulseToken() {
   el.token.classList.remove('flip');
@@ -1587,7 +1629,7 @@ function sendDoctorReport() {
   }
   const seenN = state.seenToday || 0;
   const waitingN = waitingOf(state).length;
-  const aw = state.avgWait;
+  const aw = avgWaitToday(state);
   const day = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   const text = 'OPD today (' + day + ')\n'
     + 'Seen: ' + seenN + '\n'
