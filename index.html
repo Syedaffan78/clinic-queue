@@ -849,6 +849,8 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 }
 .pdetail button.warn{color:#9C4A3C;border-color:#E6D2CC;background:#FDF8F6}
 .pempty{padding:28px 16px;text-align:center;color:var(--ink-faint);font-size:14px;line-height:1.5}
+.queue-head .head-right{display:flex;align-items:center;gap:12px}
+.queue-head .linkbtn{padding:8px 2px;margin:-8px 0}
 </style>
 </head>
 <body>
@@ -901,8 +903,10 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
   <section class="queue">
     <div class="queue-head">
       <span class="eyebrow">Next in line</span>
-      <button class="linkbtn" id="btnAllPatients" type="button">all patients</button>
-      <span class="count" id="queueCount"></span>
+      <span class="head-right">
+        <button class="linkbtn" id="btnAllPatients" type="button">all patients</button>
+        <span class="count" id="queueCount"></span>
+      </span>
     </div>
     <ul class="list" id="list"></ul>
   </section>
