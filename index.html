@@ -852,6 +852,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 .pempty{padding:28px 16px;text-align:center;color:var(--ink-faint);font-size:14px;line-height:1.5}
 .queue-head .head-right{display:flex;align-items:center;gap:12px}
 .queue-head .linkbtn{padding:8px 2px;margin:-8px 0}
+.today{position:sticky;bottom:calc(var(--barh, 136px) + 4px);z-index:2}
 .build{font-size:10.5px;font-weight:600;letter-spacing:.06em;color:var(--ink-faint);margin-top:3px;text-transform:lowercase}
 .testbar{background:#FFF3D6;color:#7A5B00;border-bottom:1px solid #F0DDA8;font-size:12.5px;padding:7px 12px;text-align:center;font-weight:600;letter-spacing:.01em}
 </style>
@@ -864,7 +865,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
     <div>
       <h1>Reception</h1>
       <p class="sub" id="clinicLine">Queue · OPD</p>
-      <p class="build" id="buildStamp">build 7 · 12:38</p>
+      <p class="build" id="buildStamp">build 8 · 12:45</p>
     </div>
     <div class="clock">
       <b id="clockTime">--:--</b>
@@ -970,7 +971,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
     </div>
     <div class="gate-err" id="gateErr"></div>
     <button class="btn-primary" id="gateGo" type="button">Unlock</button>
-    <p class="build" id="buildStampGate" style="text-align:center;margin-top:10px">build 7 · 12:38</p>
+    <p class="build" id="buildStampGate" style="text-align:center;margin-top:10px">build 8 · 12:45</p>
   </div>
 </div>
 
@@ -1054,8 +1055,8 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 /* Bumped on every deploy. The page asks for its own file, no cache, and if the
    server has a newer build it reloads itself once with a cache-busting query -
    so a phone that opened an old copy catches up instead of staying stale. */
-const APP_VERSION = '2026-12-12.7';
-const BUILD_TIME = '12:38';
+const APP_VERSION = '2026-12-12.8';
+const BUILD_TIME = '12:45';
 
 const CONFIG = {
   mode: 'remote',             // 'local' | 'remote'
@@ -1352,7 +1353,19 @@ function doUndo() {
 
 /* Refresh behind whatever is on screen; never while a write is out. */
 async function refresh(quiet) {
-  if (CONFIG.mode !== 'remote' || pending > 0) return;
+  if (CONFIG.mode !== 'remote') {
+    /* local and test boards live in this phone's storage; reading them back
+       keeps the screen and the store in step */
+    if (pending > 0) return;
+    const local = read();
+    if (boardKey(local) !== boardKey(state)) {
+      state = local;
+      confirmed = local;
+      drawIfChanged(local);
+    }
+    return;
+  }
+  if (pending > 0) return;
   try {
     const server = await request('state');
     if (pending > 0) return;
@@ -1598,6 +1611,7 @@ function fitBottomPadding() {
   const h = bar.getBoundingClientRect().height;
   if (!h) return;
   shell.style.paddingBottom = Math.ceil(h + 4) + 'px';
+  document.documentElement.style.setProperty('--barh', Math.ceil(h) + 'px');
 }
 window.addEventListener('resize', () => fitBottomPadding());
 window.addEventListener('orientationchange', () => setTimeout(fitBottomPadding, 250));
