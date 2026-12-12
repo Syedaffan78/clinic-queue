@@ -853,16 +853,18 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 .queue-head .head-right{display:flex;align-items:center;gap:12px}
 .queue-head .linkbtn{padding:8px 2px;margin:-8px 0}
 .build{font-size:10.5px;font-weight:600;letter-spacing:.06em;color:var(--ink-faint);margin-top:3px;text-transform:lowercase}
+.testbar{background:#FFF3D6;color:#7A5B00;border-bottom:1px solid #F0DDA8;font-size:12.5px;padding:7px 12px;text-align:center;font-weight:600;letter-spacing:.01em}
 </style>
 </head>
 <body>
+<div id="testBar" class="testbar" hidden>TEST DATA - made-up patients, the real queue is not touched</div>
 <div class="shell">
 
   <header class="top">
     <div>
       <h1>Reception</h1>
       <p class="sub" id="clinicLine">Queue · OPD</p>
-      <p class="build" id="buildStamp">build 6 · 12:35</p>
+      <p class="build" id="buildStamp">build 7 · 12:38</p>
     </div>
     <div class="clock">
       <b id="clockTime">--:--</b>
@@ -968,7 +970,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
     </div>
     <div class="gate-err" id="gateErr"></div>
     <button class="btn-primary" id="gateGo" type="button">Unlock</button>
-    <p class="build" id="buildStampGate" style="text-align:center;margin-top:10px">build 6 · 12:35</p>
+    <p class="build" id="buildStampGate" style="text-align:center;margin-top:10px">build 7 · 12:38</p>
   </div>
 </div>
 
@@ -1052,8 +1054,8 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 /* Bumped on every deploy. The page asks for its own file, no cache, and if the
    server has a newer build it reloads itself once with a cache-busting query -
    so a phone that opened an old copy catches up instead of staying stale. */
-const APP_VERSION = '2026-12-12.6';
-const BUILD_TIME = '12:35';
+const APP_VERSION = '2026-12-12.7';
+const BUILD_TIME = '12:38';
 
 const CONFIG = {
   mode: 'remote',             // 'local' | 'remote'
@@ -1062,6 +1064,16 @@ const CONFIG = {
   cacheKey: 'clinic.queue.cache.v4',
   undoLimit: 25,
 };
+
+/* ?board=test runs the whole page on a board of made-up patients kept in this
+   phone's storage. It never calls the Sheet and never writes to it, so nothing
+   done here can touch the real queue. */
+const TEST_BOARD = (new URLSearchParams(location.search).get('board') || '').trim() === 'test';
+if (TEST_BOARD) {
+  CONFIG.mode = 'local';
+  CONFIG.storageKey = 'clinic.queue.testboard.v1';
+  CONFIG.cacheKey = 'clinic.queue.testboard.cache.v1';
+}
 
 /* ---------- the queue rules, applied on the phone so the screen never waits ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -1123,6 +1135,34 @@ function nextDelete(s, id) {
 }
 
 /* ---------- local storage plumbing (only used in 'local' mode) ---------- */
+
+/* Twelve made-up patients so every part of the page has something to show.
+   Written only to this phone's storage under the test key. */
+function seedTestBoard() {
+  const s = read();
+  if (s.patients && s.patients.length) return;
+  const now = Date.now(), D = 60000;
+  const names = ['Ayesha Khan', 'Ramesh Gowda', 'Lakshmi Devi', 'Imran Shariff', 'Sunita Rao',
+    'Manjunath B', 'Fatima Begum', 'Ravi Kumar', 'Deepa S', 'Naveen Reddy'];
+  const mk = (id, token, name, addedAgo, calledAgo, status) => ({
+    id: id, token: token, name: name, phone: '90000000' + String(token).padStart(2, '0'),
+    addedAt: now - addedAgo * D,
+    calledAt: calledAgo === null ? null : now - calledAgo * D,
+    doneAt: calledAgo === null ? null : now - calledAgo * D,
+    status: status, followUp: '', lang: 'en',
+  });
+  const ps = [];
+  ps.push(mk('t1', 1, 'TEST Ayesha Khan', 55, 40, 'done'));
+  ps.push(mk('t2', 2, 'TEST Ramesh Gowda', 48, 33, 'done'));
+  ps.push(mk('t3', 3, 'TEST Lakshmi Devi', 41, 28, 'done'));
+  ps.push(mk('t4', 4, 'TEST Imran Shariff', 30, 12, 'serving'));
+  for (let i = 0; i < 10; i++) ps.push(mk('t' + (5 + i), 5 + i, 'TEST ' + names[i], 25 - i, null, 'waiting'));
+  const out = Object.assign(blank(), {
+    patients: ps, counter: 14, servingId: 't4', seenToday: 3, undo: [], testBoard: true,
+  });
+  write(out);
+}
+
 function blank() {
   return { version: 1, counter: 0, servingId: null, seenToday: 0, patients: [], undo: [] };
 }
@@ -2116,6 +2156,15 @@ setInterval(checkBuildTag, 180000);
   checkBuildTag();
   tickClock();
   setInterval(tickClock, 15000);
+
+  if (TEST_BOARD) {
+    const bar = document.getElementById('testBar');
+    if (bar) bar.hidden = false;
+    seedTestBoard();
+    unlocked = true;
+    await startQueue();
+    return;
+  }
 
   /* ask the Sheet whether a PIN exists yet, then keep the queue behind it */
   let pinSet = true;
