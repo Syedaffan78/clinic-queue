@@ -147,6 +147,7 @@ body{
 .install{margin:14px 0 4px;padding:14px 16px;background:#fff;border:1px solid #DCE9F2;border-radius:14px;text-align:center}
 .installHint{font-size:13.5px;line-height:1.45;color:#5A7184}
 .installBtn{margin-top:10px;width:100%;min-height:44px;border:0;border-radius:11px;background:#1273B0;color:#fff;font-size:15px;font-weight:600}
+.testbar{background:#FFF3D6;color:#7A5B00;border-bottom:1px solid #F0DDA8;font-size:12.5px;padding:8px 12px;text-align:center;font-weight:600;letter-spacing:.01em}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.svg">
@@ -225,7 +226,8 @@ const CONFIG = {
     messagingSenderId: '162916439313',
     appId: '1:162916439313:web:214a976c5d55c1400e28b0',
   },
-  docPath: 'public/live',
+  docPath: (new URLSearchParams(location.search).get('board') || '').trim() === 'test'
+    ? 'public/liveTest' : 'public/live',
 };
 
 const $ = id => document.getElementById(id);
@@ -508,6 +510,8 @@ function youFrom(d) {
 
 function paintFrom(d) {
   snapData = d;
+  const tb = document.getElementById('testbar');
+  if (tb) tb.hidden = d.testBoard !== true;
   if (typeof d.clinicPhone === 'string') CLINIC_PHONE = d.clinicPhone;
   const you = youFrom(d);
   if (!langPicked && you && you.lang) {
