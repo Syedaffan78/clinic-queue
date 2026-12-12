@@ -1049,7 +1049,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 /* Bumped on every deploy. The page asks for its own file, no cache, and if the
    server has a newer build it reloads itself once with a cache-busting query -
    so a phone that opened an old copy catches up instead of staying stale. */
-const APP_VERSION = '2026-12-12.3';
+const APP_VERSION = '2026-12-12.4';
 
 const CONFIG = {
   mode: 'remote',             // 'local' | 'remote'
@@ -2059,7 +2059,7 @@ if (window.caches && caches.keys) {
 let freshChecked = false;
 async function ensureFreshBuild() {
   try {
-    const r = await fetch(location.pathname + '?_v=' + Date.now(), { cache: 'no-store' });
+    const r = await fetch('index.html?_v=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) return;
     const t = await r.text();
     const m = t.match(/APP_VERSION = '([^']+)'/);
@@ -2087,7 +2087,7 @@ document.addEventListener('visibilitychange', () => {
 let buildTag = null;
 async function checkBuildTag() {
   try {
-    const r = await fetch(location.pathname + '?_t=' + Date.now(), { method: 'HEAD', cache: 'no-store' });
+    const r = await fetch('index.html?_t=' + Date.now(), { method: 'HEAD', cache: 'no-store' });
     const tag = r.headers.get('etag') || r.headers.get('last-modified') || '';
     if (!tag) return;
     if (buildTag === null) { buildTag = tag; return; }
