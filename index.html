@@ -852,13 +852,16 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 .pempty{padding:28px 16px;text-align:center;color:var(--ink-faint);font-size:14px;line-height:1.5}
 .queue-head .head-right{display:flex;align-items:center;gap:12px}
 .queue-head .linkbtn{padding:8px 2px;margin:-8px 0}
-.today{position:sticky;bottom:calc(var(--barh, 136px) + 4px);z-index:2;box-shadow:0 -8px 20px rgba(18,35,46,.07)}
+.today{position:relative}
 /* short screens: trim the fixed parts so the Today card does not have to ride
    over the card above it */
 @media (max-height: 690px){
   .top{padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:4px}
   .serving{padding:12px 20px 8px}
   .today{margin-bottom:4px;padding:8px 15px 9px}
+  .actions{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom))}
+  #btnNext{height:48px}
+  .btn-row button{height:44px}
 }
 .build{font-size:10.5px;font-weight:600;letter-spacing:.06em;color:var(--ink-faint);margin-top:3px;text-transform:lowercase}
 .testbar{background:#FFF3D6;color:#7A5B00;border-bottom:1px solid #F0DDA8;font-size:12.5px;padding:7px 12px;text-align:center;font-weight:600;letter-spacing:.01em}
@@ -872,7 +875,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
     <div>
       <h1>Reception</h1>
       <p class="sub" id="clinicLine">Queue · OPD</p>
-      <p class="build" id="buildStamp">build 9 · 12:47</p>
+      <p class="build" id="buildStamp">build 10 · 12:50</p>
     </div>
     <div class="clock">
       <b id="clockTime">--:--</b>
@@ -978,7 +981,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
     </div>
     <div class="gate-err" id="gateErr"></div>
     <button class="btn-primary" id="gateGo" type="button">Unlock</button>
-    <p class="build" id="buildStampGate" style="text-align:center;margin-top:10px">build 9 · 12:47</p>
+    <p class="build" id="buildStampGate" style="text-align:center;margin-top:10px">build 10 · 12:50</p>
   </div>
 </div>
 
@@ -1062,8 +1065,8 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 /* Bumped on every deploy. The page asks for its own file, no cache, and if the
    server has a newer build it reloads itself once with a cache-busting query -
    so a phone that opened an old copy catches up instead of staying stale. */
-const APP_VERSION = '2026-12-12.9';
-const BUILD_TIME = '12:47';
+const APP_VERSION = '2026-12-12.10';
+const BUILD_TIME = '12:50';
 
 const CONFIG = {
   mode: 'remote',             // 'local' | 'remote'
