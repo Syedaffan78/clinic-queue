@@ -815,6 +815,40 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
   background:linear-gradient(180deg, rgba(231,241,248,0), rgba(231,241,248,.7));
   pointer-events:none;
 }
+
+/* ---------- patients today: one searchable list, read only ---------- */
+.ppage{
+  position:fixed;inset:0;z-index:58;display:flex;flex-direction:column;
+  background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 16px 0;
+  transform:translateY(100%);transition:transform .28s var(--ease);
+}
+.ppage.open{transform:translateY(0)}
+.pbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0 10px}
+.pbar h2{font-size:17px;font-weight:600;color:var(--ink);margin:0}
+.pclose{font:inherit;font-size:13px;font-weight:600;color:var(--blue);background:transparent;border:0;padding:8px 2px}
+.pfind{padding-bottom:10px}
+.pfind input{
+  width:100%;height:46px;border-radius:12px;border:1px solid var(--line-strong);
+  background:var(--surface);color:var(--ink);font:inherit;font-size:15.5px;padding:0 14px;
+  -webkit-appearance:none;appearance:none;
+}
+.pfind input:focus{outline:2px solid var(--blue-soft);border-color:var(--blue)}
+.pscroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.plist{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.plist .prow{display:flex;align-items:center;gap:10px;padding:13px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.plist .prow:last-child{border-bottom:0}
+.plist .prow .chip{font-size:11.5px;font-weight:600;color:var(--blue-deep);background:var(--blue-soft);border-radius:8px;padding:4px 7px;font-variant-numeric:tabular-nums}
+.plist .prow .pname{flex:1;font-size:15px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plist .prow .pst{font-size:11.5px;color:var(--ink-faint);text-transform:lowercase}
+.plist .prow.done .pname,.plist .prow.noshow .pname{color:var(--ink-soft)}
+.pdetail{background:#F7FBFD;border-top:1px solid var(--line);padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pdetail .pmeta{width:100%;font-size:12.5px;color:var(--ink-soft);line-height:1.5}
+.pdetail button{
+  font:inherit;font-size:13px;font-weight:600;border-radius:10px;padding:9px 12px;border:1px solid var(--line-strong);
+  background:var(--surface);color:var(--blue-deep);
+}
+.pdetail button.warn{color:#9C4A3C;border-color:#E6D2CC;background:#FDF8F6}
+.pempty{padding:28px 16px;text-align:center;color:var(--ink-faint);font-size:14px;line-height:1.5}
 </style>
 </head>
 <body>
@@ -867,6 +901,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
   <section class="queue">
     <div class="queue-head">
       <span class="eyebrow">Next in line</span>
+      <button class="linkbtn" id="btnAllPatients" type="button">all patients</button>
       <span class="count" id="queueCount"></span>
     </div>
     <ul class="list" id="list"></ul>
@@ -927,6 +962,18 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
     <div class="gate-err" id="gateErr"></div>
     <button class="btn-primary" id="gateGo" type="button">Unlock</button>
   </div>
+</div>
+
+
+<div class="ppage" id="ppage" hidden>
+  <div class="pbar">
+    <h2 id="pTitle">Patients today</h2>
+    <button class="pclose" id="pClose" type="button" aria-label="Close">Close</button>
+  </div>
+  <div class="pfind">
+    <input id="pFind" type="search" placeholder="Search a name or a token" autocomplete="off" autocapitalize="words" aria-label="Search patients">
+  </div>
+  <div class="pscroll"><ul class="plist" id="pList"></ul></div>
 </div>
 
 <div class="backdrop" id="backdrop"></div>
@@ -1564,6 +1611,120 @@ el.fu.addEventListener('click', e => {
 
 el.btnUndo.addEventListener('click', () => {
   doUndo();
+});
+
+/* ---------- patients today: one searchable list ----------
+   Every patient of today in one place, waiting, inside, seen or not come.
+   The search box stays at the top so the desk can find a name without
+   scrolling the queue. Tapping a row opens that patient; nothing here edits
+   the queue except the two buttons inside the open row. */
+const pPage = document.getElementById('ppage');
+const pFind = document.getElementById('pFind');
+const pList = document.getElementById('pList');
+let pOpenId = null;
+
+const STATUS_WORD = { waiting: 'waiting', serving: 'inside', done: 'seen', noshow: 'not come' };
+
+function patientRows(q) {
+  const needle = (q || '').trim().toLowerCase();
+  const all = (state.patients || []).slice().sort((a, b) => a.token - b.token);
+  if (!needle) return all;
+  return all.filter(p => {
+    const name = String(p.name || '').toLowerCase();
+    const tok = pad3(p.token);
+    return name.indexOf(needle) >= 0 || tok.indexOf(needle) >= 0 || String(p.token) === needle;
+  });
+}
+
+function renderPatients(q) {
+  const rows = patientRows(q);
+  pList.innerHTML = '';
+  if (!rows.length) {
+    const li = document.createElement('li');
+    li.className = 'pempty';
+    li.textContent = (state.patients || []).length
+      ? 'No patient matches that.'
+      : 'No patients today yet.';
+    pList.appendChild(li);
+    return;
+  }
+  rows.forEach(p => {
+    const li = document.createElement('li');
+    li.className = 'prow ' + (p.status || 'waiting');
+    li.innerHTML =
+      '<span class="chip">' + pad3(p.token) + '</span>' +
+      '<span class="pname"></span>' +
+      '<span class="pst">' + (STATUS_WORD[p.status] || p.status) + '</span>';
+    li.querySelector('.pname').textContent = p.name;
+    li.addEventListener('click', e => {
+      if (e.target.closest('button')) return;
+      pOpenId = pOpenId === p.id ? null : p.id;
+      renderPatients(pFind.value);
+    });
+    pList.appendChild(li);
+
+    if (pOpenId === p.id) {
+      const d = document.createElement('li');
+      d.className = 'pdetail';
+      const when = p.addedAt ? new Date(p.addedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) : '—';
+      const meta = document.createElement('div');
+      meta.className = 'pmeta';
+      meta.textContent = (p.phone ? '+' + String(p.phone) : 'No mobile number')
+        + ' · added ' + when
+        + (p.status === 'done' && p.doneAt ? ' · seen at ' + new Date(p.doneAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) : '');
+      d.appendChild(meta);
+
+      if (p.status === 'waiting') {
+        const wa = document.createElement('button');
+        wa.type = 'button';
+        wa.textContent = 'Send on WhatsApp';
+        wa.addEventListener('click', () => sendOnWhatsApp(state.patients.find(x => x.id === p.id) || p));
+        const ns = document.createElement('button');
+        ns.type = 'button';
+        ns.className = 'warn';
+        ns.textContent = 'Mark not come';
+        ns.addEventListener('click', () => {
+          commit('setNoShow', { id: p.id, value: true }, s => nextNoShow(s, p.id, true), 'marking not come');
+          toast(pad3(p.token) + ' marked not come');
+          renderPatients(pFind.value);
+        });
+        d.appendChild(wa);
+        d.appendChild(ns);
+      } else if (p.status === 'noshow') {
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.textContent = 'Bring back';
+        back.addEventListener('click', () => {
+          commit('setNoShow', { id: p.id, value: false }, s => nextNoShow(s, p.id, false), 'bringing the patient back');
+          toast(pad3(p.token) + ' back in the queue');
+          renderPatients(pFind.value);
+        });
+        d.appendChild(back);
+      }
+      pList.appendChild(d);
+    }
+  });
+}
+
+function openPatients() {
+  pOpenId = null;
+  pFind.value = '';
+  renderPatients('');
+  pPage.hidden = false;
+  requestAnimationFrame(() => pPage.classList.add('open'));
+  setTimeout(() => pFind.focus(), 300);
+}
+function closePatients() {
+  pPage.classList.remove('open');
+  pFind.blur();
+  setTimeout(() => { pPage.hidden = true; }, 280);
+}
+
+document.getElementById('btnAllPatients').addEventListener('click', openPatients);
+document.getElementById('pClose').addEventListener('click', closePatients);
+pFind.addEventListener('input', () => { pOpenId = null; renderPatients(pFind.value); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !pPage.hidden) closePatients();
 });
 
 /* ---------- add patient sheet ---------- */
