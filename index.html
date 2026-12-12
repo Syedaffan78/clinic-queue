@@ -875,7 +875,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
     <div>
       <h1>Reception</h1>
       <p class="sub" id="clinicLine">Queue · OPD</p>
-      <p class="build" id="buildStamp">build 11 · 14:42</p>
+      <p class="build" id="buildStamp">build 12 · 14:50</p>
     </div>
     <div class="clock">
       <b id="clockTime">--:--</b>
@@ -981,7 +981,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
     </div>
     <div class="gate-err" id="gateErr"></div>
     <button class="btn-primary" id="gateGo" type="button">Unlock</button>
-    <p class="build" id="buildStampGate" style="text-align:center;margin-top:10px">build 11 · 14:42</p>
+    <p class="build" id="buildStampGate" style="text-align:center;margin-top:10px">build 12 · 14:50</p>
   </div>
 </div>
 
@@ -1065,8 +1065,23 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 /* Bumped on every deploy. The page asks for its own file, no cache, and if the
    server has a newer build it reloads itself once with a cache-busting query -
    so a phone that opened an old copy catches up instead of staying stale. */
-const APP_VERSION = '2026-12-12.11';
-const BUILD_TIME = '14:42';
+const APP_VERSION = '2026-12-12.12';
+const BUILD_TIME = '14:50';
+
+/* The patient page reads this board from Firestore. Reception mirrors it after
+   every change, in the background: the Sheet stays the record, and if Firestore
+   is unreachable the page carries on and nobody sees an error. Only token
+   numbers and statuses go up - never a name, never a phone number. */
+const BOARD = {
+  apiKey: 'AIzaSyBlbmOTCoBdSfUIysl5D2T48lCKNLxJ9sM',
+  authDomain: 'clinic-queue-224ae.firebaseapp.com',
+  projectId: 'clinic-queue-224ae',
+  storageBucket: 'clinic-queue-224ae.firebasestorage.app',
+  messagingSenderId: '162916439313',
+  appId: '1:162916439313:web:214a976c5d55c1400e28b0',
+};
+const BOARD_DOC = 'public/live';
+const BOARD_KEY = 'c1f0a7d24b9e83a5d6c47f10';
 
 const CONFIG = {
   mode: 'remote',             // 'local' | 'remote'
@@ -1376,6 +1391,54 @@ function doUndo() {
 }
 
 /* Refresh behind whatever is on screen; never while a write is out. */
+
+/* ---------- mirror the board for the patient page ---------- */
+let boardApi = null;
+let boardWriting = false;
+let boardAgain = false;
+
+function boardPayload() {
+  const serving = state.patients.find(p => p.id === state.servingId) || null;
+  const tokens = state.patients.map(p => ({
+    t: p.token,
+    s: p.status === 'done' ? 'done'
+      : p.status === 'noshow' ? 'noshow'
+      : p.id === state.servingId ? 'serving' : 'waiting',
+  }));
+  const waiting = tokens.filter(x => x.s === 'waiting').length;
+  return {
+    k: BOARD_KEY,
+    servingToken: serving ? serving.token : null,
+    waitingCount: waiting,
+    seenToday: state.seenToday || 0,
+    avgWaitMin: avgWaitToday(state),
+    doctorState: (state.doctor && state.doctor.state) || 'in',
+    doctorBackAt: (state.doctor && state.doctor.backAt) || null,
+    tokens: tokens,
+    updatedAt: Date.now(),
+  };
+}
+
+async function boardWrite() {
+  if (CONFIG.mode !== 'remote') return;
+  if (boardWriting) { boardAgain = true; return; }
+  boardWriting = true;
+  try {
+    if (!boardApi) {
+      const appMod = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
+      const fsMod = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
+      const app = appMod.initializeApp(BOARD, 'board');
+      boardApi = { setDoc: fsMod.setDoc, ref: fsMod.doc(fsMod.getFirestore(app), BOARD_DOC) };
+    }
+    await boardApi.setDoc(boardApi.ref, boardPayload());
+  } catch (e) {
+    /* silent on purpose: the Sheet already has it, the patient page just lags */
+  } finally {
+    boardWriting = false;
+    if (boardAgain) { boardAgain = false; boardWrite(); }
+  }
+}
+
 async function refresh(quiet) {
   if (CONFIG.mode !== 'remote') {
     /* local and test boards live in this phone's storage; reading them back
@@ -1596,6 +1659,8 @@ function render() {
   el.btnNext.disabled = !waiting.length;
   lastKey = boardKey(state);
   fitBottomPadding();
+  /* the patient page follows this board: mirror it after every change */
+  boardWrite();
 }
 
 
