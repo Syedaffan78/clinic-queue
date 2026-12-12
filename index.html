@@ -875,7 +875,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
     <div>
       <h1>Reception</h1>
       <p class="sub" id="clinicLine">Queue · OPD</p>
-      <p class="build" id="buildStamp">build 10 · 12:50</p>
+      <p class="build" id="buildStamp">build 11 · 14:42</p>
     </div>
     <div class="clock">
       <b id="clockTime">--:--</b>
@@ -981,7 +981,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
     </div>
     <div class="gate-err" id="gateErr"></div>
     <button class="btn-primary" id="gateGo" type="button">Unlock</button>
-    <p class="build" id="buildStampGate" style="text-align:center;margin-top:10px">build 10 · 12:50</p>
+    <p class="build" id="buildStampGate" style="text-align:center;margin-top:10px">build 11 · 14:42</p>
   </div>
 </div>
 
@@ -1065,8 +1065,8 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 /* Bumped on every deploy. The page asks for its own file, no cache, and if the
    server has a newer build it reloads itself once with a cache-busting query -
    so a phone that opened an old copy catches up instead of staying stale. */
-const APP_VERSION = '2026-12-12.10';
-const BUILD_TIME = '12:50';
+const APP_VERSION = '2026-12-12.11';
+const BUILD_TIME = '14:42';
 
 const CONFIG = {
   mode: 'remote',             // 'local' | 'remote'
@@ -1208,6 +1208,20 @@ function snapshot(s) {
   };
 }
 /* remote transport: every read and write carries the clinic PIN */
+
+/* A request that hangs must never wedge the page: without a timeout the
+   "saving" flag stays on and the board stops refreshing. Twelve seconds, then
+   the tap is reported as not saved and the desk can try again. */
+async function fetchWithTimeout(url, opts, ms) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms || 12000);
+  try {
+    return await fetch(url, Object.assign({}, opts, { signal: ctrl.signal }));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function request(action, body) {
   // Reads are a GET; every change is a POST, whether or not it carries fields.
   const writing = action !== 'state';
@@ -1218,7 +1232,7 @@ async function request(action, body) {
   const opts = writing
     ? { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, key: key, ...(body || {}) }) }
     : { method: 'GET', cache: 'no-store' };
-  const res = await fetch(url, opts);
+  const res = await fetchWithTimeout(url, opts, writing ? 12000 : 9000);
   const data = await res.json();
   if (data && data.error === 'locked') { lockOut(); throw new Error('locked'); }
   if (!data || data.error || !Array.isArray(data.patients)) {
@@ -2051,11 +2065,11 @@ function lockOut() {
 }
 
 async function post(action, body) {
-  const res = await fetch(CONFIG.appsScriptUrl, {
+  const res = await fetchWithTimeout(CONFIG.appsScriptUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(Object.assign({ action: action }, body || {})),
-  });
+  }, 12000);
   return res.json();
 }
 
