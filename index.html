@@ -68,7 +68,7 @@ input{font-family:inherit}
   align-items:flex-start;
   justify-content:space-between;
   gap:12px;
-  padding:calc(18px + env(safe-area-inset-top)) 2px 14px;
+  padding:calc(14px + env(safe-area-inset-top)) 2px 10px;
 }
 .top h1{
   margin:0;
@@ -239,7 +239,7 @@ input{font-family:inherit}
   white-space:nowrap;
 }
 .empty{
-  padding:26px 6px;
+  padding:14px 6px;
   font-size:14px;
   color:var(--ink-faint);
   line-height:1.55;
@@ -701,8 +701,8 @@ input{font-family:inherit}
 /* ---------- today's numbers ---------- */
 .today{
   flex:0 0 auto;
-  margin:0 0 12px;
-  padding:13px 15px 14px;
+  margin:0 0 10px;
+  padding:11px 15px 12px;
   background:var(--surface);
   border:1px solid var(--line);
   border-radius:var(--r-md);
@@ -788,6 +788,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 /* ---------- short phones: the page scrolls instead of squeezing the queue ---------- */
 .shell{height:auto;min-height:100dvh}
 .queue{min-height:150px}
+.queue.is-empty{min-height:0}
 .list{max-height:none;overflow-x:hidden}
 
 /* ---------- the three actions stay pinned to the bottom of the screen ----------
@@ -805,7 +806,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
   width:100%;
   max-width:520px;
   margin:0 auto;
-  padding:10px 16px calc(12px + env(safe-area-inset-bottom));
+  padding:8px 16px calc(10px + env(safe-area-inset-bottom));
   background:linear-gradient(180deg, rgba(231,241,248,0) 0%, rgba(231,241,248,.94) 22%, #E7F1F8 100%);
 }
 .actions::before{
@@ -1464,6 +1465,10 @@ function render() {
     });
   }
   renderedIds = waiting.map(p => p.id);
+  /* an empty queue takes only the room its message needs, so the whole page
+     fits a small phone without scrolling */
+  const qBox = el.list.closest('.queue');
+  if (qBox) qBox.classList.toggle('is-empty', !waiting.length && !state.patients.some(p => p.status === 'noshow'));
 
   /* the ones who did not turn up: still here, still their number */
   const gone = state.patients.filter(p => p.status === 'noshow').sort(byToken);
