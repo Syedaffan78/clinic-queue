@@ -852,6 +852,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 .pempty{padding:28px 16px;text-align:center;color:var(--ink-faint);font-size:14px;line-height:1.5}
 .queue-head .head-right{display:flex;align-items:center;gap:12px}
 .queue-head .linkbtn{padding:8px 2px;margin:-8px 0}
+.build{font-size:10.5px;font-weight:600;letter-spacing:.06em;color:var(--ink-faint);margin-top:3px;text-transform:lowercase}
 </style>
 </head>
 <body>
@@ -861,6 +862,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
     <div>
       <h1>Reception</h1>
       <p class="sub" id="clinicLine">Queue · OPD</p>
+      <p class="build" id="buildStamp">build 5 · 12:31</p>
     </div>
     <div class="clock">
       <b id="clockTime">--:--</b>
@@ -1049,7 +1051,8 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 /* Bumped on every deploy. The page asks for its own file, no cache, and if the
    server has a newer build it reloads itself once with a cache-busting query -
    so a phone that opened an old copy catches up instead of staying stale. */
-const APP_VERSION = '2026-12-12.4';
+const APP_VERSION = '2026-12-12.5';
+const BUILD_TIME = '12:31';
 
 const CONFIG = {
   mode: 'remote',             // 'local' | 'remote'
@@ -2103,6 +2106,8 @@ setInterval(checkBuildTag, 180000);
 
 /* ---------- boot ---------- */
 (async function boot() {
+  const stamp = document.getElementById('buildStamp');
+  if (stamp) stamp.textContent = 'build ' + APP_VERSION.split('.').pop() + ' · ' + BUILD_TIME;
   ensureFreshBuild();
   checkBuildTag();
   tickClock();
