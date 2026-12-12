@@ -1045,6 +1045,11 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
    Set CONFIG.mode='remote' and CONFIG.appsScriptUrl to switch over.
    ===================================================================== */
 
+/* Bumped on every deploy. The page asks for its own file, no cache, and if the
+   server has a newer build it reloads itself once with a cache-busting query -
+   so a phone that opened an old copy catches up instead of staying stale. */
+const APP_VERSION = '2026-12-12.2';
+
 const CONFIG = {
   mode: 'remote',             // 'local' | 'remote'
   appsScriptUrl: 'https://script.google.com/macros/s/AKfycbwZcmBZ5oXE43DT1qlLhZtsn_ksjp8PmjmnIxeGPeeuDGVixhdEog7KyrX1bOoFmWOcWg/exec',
@@ -2036,8 +2041,39 @@ function tickClock() {
   el.clockDate.textContent = now.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+
+/* Nothing on this site is meant to be cached between deploys: no service worker,
+   no cache storage. Clear any that an older build may have left behind. */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
+}
+if (window.caches && caches.keys) {
+  caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {});
+}
+
+let freshChecked = false;
+async function ensureFreshBuild() {
+  try {
+    const r = await fetch(location.pathname + '?_v=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const t = await r.text();
+    const m = t.match(/APP_VERSION = '([^']+)'/);
+    if (!m || m[1] === APP_VERSION) return;
+    let seen = null;
+    try { seen = sessionStorage.getItem('clinic.build'); } catch (e) {}
+    if (seen === m[1]) return;
+    try { sessionStorage.setItem('clinic.build', m[1]); } catch (e) {}
+    location.replace(location.pathname + '?v=' + Date.now());
+  } catch (e) {}
+}
+freshChecked = true;
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) ensureFreshBuild();
+});
+
 /* ---------- boot ---------- */
 (async function boot() {
+  ensureFreshBuild();
   tickClock();
   setInterval(tickClock, 15000);
 
