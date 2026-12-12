@@ -2067,6 +2067,10 @@ async function ensureFreshBuild() {
     let seen = null;
     try { seen = sessionStorage.getItem('clinic.build'); } catch (e) {}
     if (seen === m[1]) return;
+    /* never reload under the desk's hands: not mid-form, not mid-save */
+    if (pending > 0) return;
+    if (el && el.sheet && el.sheet.classList.contains('open')) return;
+    if (el && el.gate && !el.gate.hidden) return;
     try { sessionStorage.setItem('clinic.build', m[1]); } catch (e) {}
     location.replace(location.pathname + '?v=' + Date.now());
   } catch (e) {}
