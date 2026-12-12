@@ -1049,7 +1049,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 /* Bumped on every deploy. The page asks for its own file, no cache, and if the
    server has a newer build it reloads itself once with a cache-busting query -
    so a phone that opened an old copy catches up instead of staying stale. */
-const APP_VERSION = '2026-12-12.2';
+const APP_VERSION = '2026-12-12.3';
 
 const CONFIG = {
   mode: 'remote',             // 'local' | 'remote'
@@ -2080,9 +2080,31 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) ensureFreshBuild();
 });
 
+/* A page left open on the desk should not sit on an old build all day. Every
+   three minutes it asks the server for the file's etag only - a few bytes - and
+   if a deploy changed it, it reloads with a cache-buster, unless someone is
+   mid-action. */
+let buildTag = null;
+async function checkBuildTag() {
+  try {
+    const r = await fetch(location.pathname + '?_t=' + Date.now(), { method: 'HEAD', cache: 'no-store' });
+    const tag = r.headers.get('etag') || r.headers.get('last-modified') || '';
+    if (!tag) return;
+    if (buildTag === null) { buildTag = tag; return; }
+    if (tag === buildTag) return;
+    buildTag = tag;
+    if (pending > 0) return;
+    if (el && el.sheet && el.sheet.classList.contains('open')) return;
+    if (el && el.gate && !el.gate.hidden) return;
+    location.replace(location.pathname + '?v=' + Date.now());
+  } catch (e) {}
+}
+setInterval(checkBuildTag, 180000);
+
 /* ---------- boot ---------- */
 (async function boot() {
   ensureFreshBuild();
+  checkBuildTag();
   tickClock();
   setInterval(tickClock, 15000);
 
