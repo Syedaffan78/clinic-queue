@@ -862,7 +862,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
     <div>
       <h1>Reception</h1>
       <p class="sub" id="clinicLine">Queue · OPD</p>
-      <p class="build" id="buildStamp">build 5 · 12:31</p>
+      <p class="build" id="buildStamp">build 6 · 12:35</p>
     </div>
     <div class="clock">
       <b id="clockTime">--:--</b>
@@ -968,6 +968,7 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
     </div>
     <div class="gate-err" id="gateErr"></div>
     <button class="btn-primary" id="gateGo" type="button">Unlock</button>
+    <p class="build" id="buildStampGate" style="text-align:center;margin-top:10px">build 6 · 12:35</p>
   </div>
 </div>
 
@@ -1051,8 +1052,8 @@ button,.doc-chip,.fu-b,.row,.pin-wrap .eye{touch-action:manipulation}
 /* Bumped on every deploy. The page asks for its own file, no cache, and if the
    server has a newer build it reloads itself once with a cache-busting query -
    so a phone that opened an old copy catches up instead of staying stale. */
-const APP_VERSION = '2026-12-12.5';
-const BUILD_TIME = '12:31';
+const APP_VERSION = '2026-12-12.6';
+const BUILD_TIME = '12:35';
 
 const CONFIG = {
   mode: 'remote',             // 'local' | 'remote'
@@ -2106,8 +2107,11 @@ setInterval(checkBuildTag, 180000);
 
 /* ---------- boot ---------- */
 (async function boot() {
-  const stamp = document.getElementById('buildStamp');
-  if (stamp) stamp.textContent = 'build ' + APP_VERSION.split('.').pop() + ' · ' + BUILD_TIME;
+  const stampText = 'build ' + APP_VERSION.split('.').pop() + ' · ' + BUILD_TIME;
+  ['buildStamp', 'buildStampGate'].forEach(id => {
+    const el2 = document.getElementById(id);
+    if (el2) el2.textContent = stampText;
+  });
   ensureFreshBuild();
   checkBuildTag();
   tickClock();
