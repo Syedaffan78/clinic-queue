@@ -1146,6 +1146,7 @@ body{
 .dr-send svg{width:17px;height:17px;stroke:var(--blue);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .dr-logout{margin-top:auto;height:48px;border-radius:12px;border:1px solid #E3CFC9;background:#FBF3F0;color:#8E5348;font-size:14.5px;font-weight:600}
 .dr-build{text-align:center;font-size:10.5px;color:var(--ink-faint);margin:0}
+.authwarn[hidden]{display:none}
 .authwarn{display:inline-block;margin-inline-start:8px;padding:3px 8px;border-radius:999px;background:#FBF3F0;border:1px solid #E3CFC9;color:#8E5348;font-size:10.5px;font-weight:700;letter-spacing:.02em}
 </style>
 </head>
@@ -1377,8 +1378,8 @@ body{
 /* Bumped on every deploy. The page asks for its own file, no cache, and if the
    server has a newer build it reloads itself once with a cache-busting query -
    so a phone that opened an old copy catches up instead of staying stale. */
-const APP_VERSION = '2026-12-14.20';
-const BUILD_TIME = '20:59';
+const APP_VERSION = '2026-12-14.21';
+const BUILD_TIME = '22:26';
 
 /* The patient page reads this board from Firestore. Reception mirrors it after
    every change, in the background: the Sheet stays the record, and if Firestore
