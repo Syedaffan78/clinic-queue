@@ -1378,8 +1378,8 @@ body{
 /* Bumped on every deploy. The page asks for its own file, no cache, and if the
    server has a newer build it reloads itself once with a cache-busting query -
    so a phone that opened an old copy catches up instead of staying stale. */
-const APP_VERSION = '2026-12-14.21';
-const BUILD_TIME = '22:26';
+const APP_VERSION = '2026-12-14.22';
+const BUILD_TIME = '22:39';
 
 /* The patient page reads this board from Firestore. Reception mirrors it after
    every change, in the background: the Sheet stays the record, and if Firestore
@@ -1968,6 +1968,15 @@ function sendOnWhatsApp(p) {
   window.open(url, '_blank');
 }
 
+/* The number is stored the way the Sheet keeps it, 919916512356. The page
+   needs the ten local digits to decide whether a number is set at all. */
+function doctorLocal(v) {
+  const d = String(v || '').replace(/\D/g, '');
+  if (d.length === 12 && d.slice(0, 2) === '91') return d.slice(2);
+  if (d.length === 11 && d.charAt(0) === '0') return d.slice(1);
+  return d;
+}
+
 function minsAgo(ts) {
   const m = Math.floor((Date.now() - ts) / 60000);
   if (m < 1) return 'just now';
@@ -2099,7 +2108,7 @@ function render() {
 
   el.btnUndo.disabled = CONFIG.mode === 'local' ? !undoStack.length : !(state.undo && state.undo.length);
   el.btnNext.disabled = !waiting.length;
-  const docPhone = String(state.doctorPhone || '').replace(/\D/g, '');
+  const docPhone = doctorLocal(state.doctorPhone);
   el.btnDoctorNum.textContent = docPhone.length === 10
     ? docPhone.slice(0, 5) + ' ' + docPhone.slice(5) + ', tap to call'
     : "add the doctor's number";
@@ -2418,7 +2427,8 @@ function setDoctorState(next, backAt) {
 
 /* ---------- closing message to the doctor ---------- */
 function sendDoctorReport() {
-  const phone = String(state.doctorPhone || '');
+  const local = doctorLocal(state.doctorPhone);
+  const phone = local.length === 10 ? '91' + local : String(state.doctorPhone || '');
   if (!phone) {
     el.todaySet.hidden = false;
     el.inDoctor.value = '';
@@ -2439,14 +2449,14 @@ function sendDoctorReport() {
 
 el.btnSendDoctor.addEventListener('click', sendDoctorReport);
 el.btnDoctorNum.addEventListener('click', () => {
-  const d = digits(state.doctorPhone || '');
+  const d = doctorLocal(state.doctorPhone);
   if (d.length === 10) { location.href = 'tel:+91' + d; return; }
   el.todaySet.hidden = !el.todaySet.hidden;
   if (!el.todaySet.hidden) { el.inDoctor.value = ''; el.inDoctor.focus(); }
 });
 document.getElementById('btnDoctorChange').addEventListener('click', () => {
   el.todaySet.hidden = !el.todaySet.hidden;
-  if (!el.todaySet.hidden) { el.inDoctor.value = String(state.doctorPhone || ''); el.inDoctor.focus(); }
+  if (!el.todaySet.hidden) { el.inDoctor.value = doctorLocal(state.doctorPhone); el.inDoctor.focus(); }
 });
 el.btnSaveDoctor.addEventListener('click', () => {
   const d = digits(el.inDoctor.value);
