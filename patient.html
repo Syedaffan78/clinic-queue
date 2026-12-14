@@ -234,7 +234,7 @@ html[lang="ur"] #nowToken,html[lang="ur"] #myToken,html[lang="hi"] #nowToken,htm
 html[lang="ur"] .lm-card h3,html[lang="ur"] .langbtn{line-height:1.4}
 </style>
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 </head>
 <body>
 <div id="testbar" class="testbar" hidden>TEST DATA - these are made-up patients, not a real clinic</div>
@@ -338,8 +338,23 @@ const el = {
 };
 
 const params = new URLSearchParams(location.search);
-const patientId = (params.get('id') || '').trim();
-const tokenNum = Number((params.get('t') || '').trim()) || 0;
+/* The link carries the patient's id and token. A phone that has already opened
+   a link remembers them, so the icon on the home screen opens that same
+   patient instead of a page with no token. A fresh link always wins. */
+const LINK_KEY = 'clinic.patient.link';
+let patientId = (params.get('id') || '').trim();
+let tokenNum = Number((params.get('t') || '').trim()) || 0;
+if (patientId && tokenNum) {
+  try { localStorage.setItem(LINK_KEY, patientId + '|' + tokenNum); } catch (e) {}
+} else {
+  try {
+    const kept = String(localStorage.getItem(LINK_KEY) || '').split('|');
+    if (kept.length === 2 && kept[0]) {
+      patientId = kept[0];
+      tokenNum = Number(kept[1]) || 0;
+    }
+  } catch (e) {}
+}
 
 const pad3 = n => String(n).padStart(3, '0');
 
@@ -553,7 +568,7 @@ function paint(d) {
   lastData = d;
   const L = t();
   const you = d.you;
-  const tokenFromLink = (params.get('t') || '').trim();
+  const tokenFromLink = tokenNum ? String(tokenNum) : '';
   const tokenLabel = (you && you.token) ? pad3(you.token) : (tokenFromLink ? pad3(tokenFromLink) : '');
 
   /* who is inside right now */

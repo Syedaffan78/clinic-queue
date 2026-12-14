@@ -1397,7 +1397,7 @@ const BOARD_KEY = 'c1f0a7d24b9e83a5d6c47f10';
 
 const CONFIG = {
   mode: 'remote',             // 'local' | 'remote'
-  appsScriptUrl: 'https://script.google.com/macros/s/AKfycbwZcmBZ5oXE43DT1qlLhZtsn_ksjp8PmjmnIxeGPeeuDGVixhdEog7KyrX1bOoFmWOcWg/exec',
+  appsScriptUrl: 'https://script.google.com/macros/s/AKfycbwiRqsd3dF6cOFn4COOqPDYWOEYkINiY9kS0ZxwqzqS49r6-Q_TF8UJVVSjEuPJsWBM/exec',
   storageKey: 'clinic.queue.v1',
   cacheKey: 'clinic.queue.cache.v4',
   undoLimit: 25,
@@ -1418,11 +1418,11 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const byToken = (a, b) => a.token - b.token;
 const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-function nextAdd(s, name, phone, lang) {
+function nextAdd(s, name, phone, lang, forcedId) {
   const n = clone(s);
   const t = n.patients.reduce((m, p) => Math.max(m, p.token || 0), 0) + 1;
   n.patients.push({
-    id: newId(), token: t, name: name, phone: phone,
+    id: forcedId || newId(), token: t, name: name, phone: phone,
     addedAt: Date.now(), calledAt: null, doneAt: null, status: 'waiting', followUp: '',
     lang: lang || 'en',
   });
@@ -1549,15 +1549,29 @@ async function fetchWithTimeout(url, opts, ms) {
   }
 }
 
+/* The endpoint no longer trusts a PIN in the page: every call carries this
+   phone's reception sign-in as a Firebase ID token, and the script asks Google
+   whose it is before it answers. No sign-in, no data. */
+async function receptionToken() {
+  try {
+    if (!boardAuth) await boardAuthStart();
+    const u = boardAuth && boardAuth.currentUser;
+    if (!u) return '';
+    return await u.getIdToken();
+  } catch (e) {
+    return '';
+  }
+}
 async function request(action, body) {
   // Reads are a GET; every change is a POST, whether or not it carries fields.
   const writing = action !== 'state';
   const key = savedPin();
+  const idToken = await receptionToken();
   const url = writing
     ? CONFIG.appsScriptUrl
-    : CONFIG.appsScriptUrl + '?action=state&key=' + encodeURIComponent(key) + '&_=' + Date.now();
+    : CONFIG.appsScriptUrl + '?action=state&key=' + encodeURIComponent(key) + '&idToken=' + encodeURIComponent(idToken) + '&_=' + Date.now();
   const opts = writing
-    ? { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, key: key, ...(body || {}) }) }
+    ? { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, key: key, idToken: idToken, ...(body || {}) }) }
     : { method: 'GET', cache: 'no-store' };
   const res = await fetchWithTimeout(url, opts, writing ? 12000 : 9000);
   const data = await res.json();
@@ -2477,11 +2491,11 @@ el.docTimeSave.addEventListener('click', () => {
 /* The screen draws a new patient before the Sheet answers, and the Sheet
    gives it the id that counts. So the link is built from the token, once the
    write has landed, never from the row that was drawn a second earlier. */
+/* The tap opens WhatsApp at once. The row on the receipt already carries the
+   id the Sheet is being told to use, so the link in the message is right
+   before the write lands; the write carries on behind it. */
 el.btnWa.addEventListener('click', () => {
-  chain.then(() => {
-    const live = state.patients.find(x => x.token === receiptToken);
-    sendOnWhatsApp(live || receiptPatient);
-  });
+  sendOnWhatsApp(receiptPatient);
 });
 
 el.btnAdd.addEventListener('click', openSheet);
@@ -2516,8 +2530,11 @@ function submit() {
   const before = waitingOf(state).length;
   const fullPhone = '+91' + clean.phone;
   const lang = el.inLang.value === 'kn' ? 'kn' : 'en';
-  commit('addPatient', { name: clean.name, phone: fullPhone, lang: lang },
-    s => nextAdd(s, clean.name, fullPhone, lang), 'adding ' + clean.name);
+  /* the phone picks the id, so the WhatsApp link is right the instant the
+     receipt is drawn, before the Sheet has answered */
+  const localId = newId();
+  commit('addPatient', { name: clean.name, phone: fullPhone, lang: lang, id: localId },
+    s => nextAdd(s, clean.name, fullPhone, lang, localId), 'adding ' + clean.name);
   const patient = state.patients[state.patients.length - 1];
   receiptPatient = patient;
   receiptToken = patient.token;
