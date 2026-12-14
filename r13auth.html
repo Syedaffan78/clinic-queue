@@ -1820,8 +1820,7 @@ let authKnown = false, authDismissed = false;
 function authGateSync() {
   const g = document.getElementById('authGate');
   if (!g) return;
-  const pinOpen = el.gate && !el.gate.hidden;
-  g.hidden = !(authKnown && !boardUser && !authDismissed && !pinOpen);
+  g.hidden = !(authKnown && !boardUser);
   const warn = document.getElementById('authWarn');
   if (warn) warn.hidden = !(authKnown && !boardUser && authDismissed);
 }
@@ -2613,7 +2612,7 @@ function gateErr(msg) { el.gateErr.textContent = msg; }
 function lockOut() {
   unlocked = false;
   savePin('');
-  showGate('unlock');
+  authGateSync();
 }
 
 async function post(action, body) {
@@ -2750,6 +2749,9 @@ setInterval(checkBuildTag, 180000);
       await boardSignIn((mail.value || '').trim(), pass.value || '');
       pass.value = '';
       authGateSync();
+      unlocked = true;
+      seedTestBoard();
+      await startQueue();
     } catch (e) {
       err.textContent = (e && (e.code === 'auth/invalid-credential' || e.code === 'auth/wrong-password' || e.code === 'auth/user-not-found'))
         ? 'Wrong email or password' : ((e && e.message) || 'Could not sign in');
@@ -2758,7 +2760,7 @@ setInterval(checkBuildTag, 180000);
     }
   });
   pass.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } });
-  skip.addEventListener('click', e => { e.preventDefault(); authDismissed = true; authGateSync(); });
+  if (skip) skip.parentNode.remove();
 })();
 
 /* ---------- boot ---------- */
@@ -2782,6 +2784,19 @@ setInterval(checkBuildTag, 180000);
     await startQueue();
     return;
   }
+
+  /* the pin is retired: the page opens on the reception sign-in and nothing else */
+  if (el.gate) el.gate.remove();
+  /* wait for the remembered sign-in to be read before deciding */
+  await new Promise(done => {
+    const t = setInterval(() => { if (authKnown) { clearInterval(t); done(); } }, 120);
+    setTimeout(() => { clearInterval(t); done(); }, 5000);
+  });
+  if (!boardUser) { authGateSync(); return; }
+  unlocked = true;
+  seedTestBoard();
+  await startQueue();
+  return;
 
   /* ask the Sheet whether a PIN exists yet, then keep the queue behind it */
   let pinSet = true;
